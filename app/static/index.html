@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<<<<<<< HEAD
 <html lang="tr" class="dark">
 <head>
   <meta charset="UTF-8">
@@ -1143,10 +1144,638 @@
       <div class="flex items-center justify-end gap-2 mt-5 pt-3 border-t border-gray-800">
         <button onclick="toggleLoginModal()" class="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold">İptal</button>
         <button id="login-submit-btn" onclick="submitLogin()" class="px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-black font-bold text-xs shadow-lg shadow-emerald-500/20 disabled:opacity-50">Giriş Yap</button>
+=======
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MevO — MT5 İşlem Asistanı</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111726;
+      --surface-2: #161e31;
+      --surface-3: #0c111d;
+      --border: #1f2a44;
+      --border-light: #2b3a5e;
+      --text: #eef2ff;
+      --muted: #8b98b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top App Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(9, 13, 22, 0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.73rem; font-weight: 600; color: var(--green);
+      background: var(--green-bg); border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 3px 9px; border-radius: 999px;
+    }
+    .live-pill::before {
+      content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .acc-meta { color: var(--muted); font-size: 0.8rem; }
+
+    .account-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .stat-pill {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 11px; display: flex; flex-direction: column; min-width: 105px;
+    }
+    .stat-pill span { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .stat-pill strong { font-size: 0.9rem; font-weight: 700; margin-top: 1px; }
+
+    /* Watchlist & Navigation Bar */
+    .subbar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 8px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .watchlist-area { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; }
+    .wl-label { font-size: 0.75rem; color: var(--muted); font-weight: 600; margin-right: 2px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 7px;
+      background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.45);
+      font-size: 0.8rem; font-weight: 600; color: #dbeafe;
+      user-select: none; transition: 0.15s;
+    }
+    .chip:hover { border-color: #60a5fa; }
+    .chip.passive {
+      background: rgba(148, 163, 184, 0.06); border: 1px dashed #334155;
+      color: var(--muted); text-decoration: line-through; opacity: 0.65;
+    }
+    .chip-label { cursor: pointer; }
+    .chip-del {
+      background: none; border: none; color: inherit; padding: 0 2px;
+      font-size: 0.95rem; line-height: 1; cursor: pointer; opacity: 0.7;
+    }
+    .chip-del:hover { opacity: 1; color: var(--red); }
+
+    .sym-picker { position: relative; width: 210px; }
+    .sym-picker input {
+      width: 100%; padding: 5px 10px; font-size: 0.8rem; border-radius: 7px;
+      background: var(--surface-3); border: 1px solid var(--border); color: var(--text);
+    }
+    .sym-dropdown {
+      position: absolute; top: calc(100% + 4px); left: 0; width: 270px; z-index: 60;
+      max-height: 250px; overflow-y: auto; background: var(--surface);
+      border: 1px solid var(--border-light); border-radius: 9px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.55); display: none;
+    }
+    .sym-item { padding: 8px 11px; cursor: pointer; font-size: 0.82rem; border-bottom: 1px solid var(--border); }
+    .sym-item:hover { background: var(--surface-2); }
+
+    /* Main Workspace Tabs */
+    .nav-tabs {
+      max-width: 1380px; margin: 14px auto 0 auto; padding: 0 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .tab-group {
+      display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px; gap: 4px; flex-wrap: wrap;
+    }
+    .nav-tab {
+      background: transparent; border: none; color: var(--muted);
+      padding: 8px 15px; border-radius: 7px; font-size: 0.86rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: 0.15s;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { background: var(--accent); color: #fff; }
+    .tab-count {
+      font-size: 0.72rem; padding: 1px 6px; border-radius: 999px;
+      background: rgba(255,255,255,0.16); color: inherit;
+    }
+
+    /* Container & Views */
+    .container { max-width: 1380px; margin: 14px auto 40px auto; padding: 0 20px; }
+    .view { display: none; }
+    .view.active { display: block; animation: fade 0.15s ease-out; }
+    @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Layout Grids */
+    .layout-trade { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
+    .layout-opp { display: grid; grid-template-columns: 1fr 390px; gap: 16px; align-items: start; }
+    .layout-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 1024px) {
+      .layout-trade, .layout-opp, .layout-2col { grid-template-columns: 1fr; }
+    }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 0.96rem; font-weight: 700; margin: 0; }
+    .muted { color: var(--muted); font-size: 0.81rem; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .warn { color: var(--amber); }
+
+    input, select, button {
+      font-family: inherit; font-size: 0.86rem; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-3); color: var(--text);
+      padding: 8px 11px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    button { background: var(--surface-2); cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button:hover:not(:disabled) { border-color: var(--border-light); filter: brightness(1.08); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.buy { background: var(--green); border-color: var(--green); color: #fff; }
+    button.sell { background: var(--red); border-color: var(--red); color: #fff; }
+    button.amber { background: var(--amber-bg); border-color: rgba(245,158,11,0.45); color: #fde68a; }
+    button.sm { padding: 4px 9px; font-size: 0.76rem; border-radius: 6px; }
+
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+    .field input, .field select { width: 100%; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* Trade Side Selector */
+    .side-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+    .side-btn {
+      padding: 9px; border-radius: 8px; font-weight: 700; text-align: center;
+      background: var(--surface-3); border: 1px solid var(--border); color: var(--muted);
+    }
+    .side-btn.active-buy { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+    .side-btn.active-sell { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; font-size: 0.7rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 6px; text-transform: uppercase; letter-spacing: 0.02em;
+    }
+    .b-BUY, .b-basari, .b-ok { background: var(--green-bg); color: var(--green); }
+    .b-SELL, .b-hata, .b-danger { background: var(--red-bg); color: var(--red); }
+    .b-WAIT, .b-kural, .b-info { background: rgba(59,130,246,0.16); color: #60a5fa; }
+    .b-warn { background: var(--amber-bg); color: #fbbf24; }
+
+    .src-badge {
+      display: inline-block; font-size: 0.68rem; font-weight: 700;
+      padding: 2px 7px; border-radius: 5px; white-space: nowrap;
+    }
+    .src-mevo { background: rgba(168,85,247,0.18); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.35); }
+    .src-mt5 { background: rgba(148,163,184,0.14); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.28); }
+    .src-hma { background: var(--amber-bg); color: #fde68a; border: 1px solid rgba(245,158,11,0.35); }
+    .src-web { background: rgba(56,189,248,0.16); color: #bae6fd; border: 1px solid rgba(56,189,248,0.35); }
+
+    /* Unified Open Position Row-Cards */
+    .pos-list { display: flex; flex-direction: column; gap: 10px; }
+    .pos-item {
+      background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; border-left: 3px solid var(--accent);
+    }
+    .pos-item.sev-danger { border-left-color: var(--red); }
+    .pos-item.sev-warn { border-left-color: var(--amber); }
+    .pos-item.sev-ok { border-left-color: var(--green); }
+    .pos-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .pos-ident { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pos-prices { color: var(--muted); font-size: 0.82rem; }
+    .pos-pnl { font-size: 1rem; font-weight: 700; }
+    .pos-coach-bar {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(31, 42, 68, 0.75);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .pos-advice-txt { font-size: 0.82rem; flex: 1; min-width: 220px; }
+    .pos-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .warn-strip {
+      background: var(--amber-bg); border: 1px solid rgba(245,158,11,0.35); color: #fde68a;
+      border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 0.82rem;
+    }
+    .brief-box {
+      background: rgba(59,130,246,0.09); border: 1px solid rgba(59,130,246,0.3);
+      border-radius: 9px; padding: 10px 13px; margin-bottom: 12px; font-size: 0.84rem; display: none;
+    }
+
+    /* Opportunity Cards */
+    .opp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .opp-card {
+      background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .ind-box {
+      margin-top: 8px; padding: 8px 10px; border-radius: 7px;
+      background: rgba(168,85,247,0.08); border: 1px solid rgba(168,85,247,0.22);
+      font-size: 0.79rem; color: #e9d5ff;
+    }
+
+    /* Risk Mode Selector */
+    .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+    .mode-btn {
+      padding: 7px 6px; font-size: 0.76rem; border-radius: 7px; text-align: center;
+      background: var(--surface-3); border: 1px solid var(--border); color: var(--muted);
+    }
+    .mode-btn.active { border-color: var(--accent); background: rgba(59,130,246,0.18); color: #fff; }
+    .mode-btn.m-cilgin.active { border-color: var(--red); background: var(--red-bg); color: #fecaca; }
+    .mode-btn.m-riskli.active { border-color: var(--amber); background: var(--amber-bg); color: #fde68a; }
+    .mode-btn.m-garantici.active { border-color: var(--green); background: var(--green-bg); color: #bbf7d0; }
+    .mode-btn.m-guvenli.active { border-color: #14b8a6; background: rgba(20,184,166,0.18); color: #99f6e4; }
+
+    /* KPI Strip in Performance Tab */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .kpi-box span { font-size: 0.76rem; color: var(--muted); }
+    .kpi-box strong { display: block; font-size: 1.35rem; margin-top: 4px; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; max-height: 380px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th {
+      position: sticky; top: 0; background: var(--surface);
+      color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase;
+    }
+
+    /* Chat View */
+    .chat-layout { max-width: 920px; margin: 0 auto; }
+    .chat-box {
+      height: 460px; overflow-y: auto; background: var(--surface-3);
+      border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px;
+    }
+    .msg { margin-bottom: 10px; padding: 10px 14px; border-radius: 10px; white-space: pre-wrap; font-size: 0.88rem; }
+    .msg.user { background: #1e3a8a; margin-left: 18%; }
+    .msg.assistant { background: var(--surface-2); margin-right: 12%; border: 1px solid var(--border); }
+    .quick-prompts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .log-box {
+      height: 150px; overflow-y: auto; background: var(--surface-3);
+      border: 1px solid var(--border); border-radius: 8px; padding: 9px;
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.75rem; color: var(--muted);
+    }
+
+    /* Toasts & Modal */
+    .toast-wrap {
+      position: fixed; right: 20px; bottom: 20px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 8px; max-width: 380px; width: calc(100vw - 40px);
+    }
+    .toast {
+      display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 10px;
+      background: rgba(17, 23, 38, 0.96); backdrop-filter: blur(10px);
+      border: 1px solid var(--border-light); box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+    }
+    .toast.t-err { border-left: 4px solid var(--red); }
+    .toast.t-ok { border-left: 4px solid var(--green); }
+    .toast-title { font-weight: 700; font-size: 0.84rem; }
+    .toast-msg { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+    .toast-close { background: none; border: none; color: var(--muted); padding: 0 4px; font-size: 1.1rem; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 9998; background: rgba(4, 7, 15, 0.76);
+      backdrop-filter: blur(5px); display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border-light);
+      border-radius: 14px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .modal-details {
+      background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; margin: 12px 0 16px 0;
+    }
+    .modal-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 6px 0; border-bottom: 1px solid var(--border);
+    }
+    .modal-row:last-child { border-bottom: none; }
+    .modal-row input, .modal-row select { width: 150px; padding: 6px 8px; text-align: right; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. COMPACT TOP BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">MevO</span>
+      <span class="live-pill">Canlı · 10sn</span>
+      <span id="accountMeta" class="acc-meta">Bağlanıyor...</span>
+    </div>
+    <div class="account-strip">
+      <div class="stat-pill"><span>Bakiye</span><strong id="topBalance">-</strong></div>
+      <div class="stat-pill"><span>Özsermaye</span><strong id="topEquity">-</strong></div>
+      <div class="stat-pill"><span>Açık P/L</span><strong id="topOpenPnl">-</strong></div>
+      <div class="stat-pill"><span>Bugün</span><strong id="topTodayPnl">-</strong></div>
+      <div class="stat-pill"><span>Otopilot</span><strong id="topApState">KAPALI</strong></div>
+      <button id="refreshBtn" title="Şimdi Yenile">↻ Yenile</button>
+    </div>
+  </header>
+
+  <!-- 2. SLIM WATCHLIST BAR -->
+  <div class="subbar">
+    <div class="watchlist-area">
+      <span class="wl-label">SEÇİLİ SEMBOLLER (Tıkla: Aktif/Pasif):</span>
+      <div id="selectedChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      <div class="sym-picker">
+        <input id="symSearch" type="text" placeholder="+ Sembol ara / ekle..." autocomplete="off" />
+        <div id="symDropdown" class="sym-dropdown"></div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="muted">Dönem:</span>
+      <select id="daysSelect" style="padding:5px 9px;font-size:0.8rem;">
+        <option value="30">Son 30 Gün</option>
+        <option value="90" selected>Son 90 Gün</option>
+        <option value="180">Son 180 Gün</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 3. WORKSPACE NAVIGATION TABS -->
+  <div class="nav-tabs">
+    <div class="tab-group">
+      <button class="nav-tab active" data-tab="trade" onclick="switchView('trade')">
+        İşlem &amp; Pozisyonlar <span id="navOpenBadge" class="tab-count">0</span>
+      </button>
+      <button class="nav-tab" data-tab="opp" onclick="switchView('opp')">
+        Fırsatlar &amp; Otopilot <span id="navOppBadge" class="tab-count">0</span>
+      </button>
+      <button class="nav-tab" data-tab="perf" onclick="switchView('perf')">
+        Performans &amp; Dersler
+      </button>
+      <button class="nav-tab" data-tab="chat" onclick="switchView('chat')">
+        MevO Sohbet
+      </button>
+    </div>
+  </div>
+
+  <!-- 4. FOCUSED WORKSPACE VIEWS -->
+  <main class="container">
+
+    <!-- SEKME 1: İŞLEM & POZİSYONLAR -->
+    <section id="view-trade" class="view active">
+      <div class="layout-trade">
+        <!-- Sol: Kompakt Emir Formu -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Yeni Emir (MT5)</h2>
+          </div>
+          <div class="side-switch">
+            <button type="button" id="sideBuy" class="side-btn active-buy" onclick="setOrderSide('BUY')">AL (BUY)</button>
+            <button type="button" id="sideSell" class="side-btn" onclick="setOrderSide('SELL')">SAT (SELL)</button>
+          </div>
+          <div class="field">
+            <label>Sembol</label>
+            <select id="tSymbol"></select>
+          </div>
+          <div class="field">
+            <label>Lot Miktarı</label>
+            <input id="tLot" type="number" step="0.01" min="0.01" value="0.05" />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label>Stop Loss (Ops.)</label>
+              <input id="tSL" type="number" step="any" placeholder="0.0" />
+            </div>
+            <div class="field">
+              <label>Take Profit (Ops.)</label>
+              <input id="tTP" type="number" step="any" placeholder="0.0" />
+            </div>
+          </div>
+          <button id="submitOrderBtn" class="buy" style="width:100%;padding:10px;margin-top:4px;">BUY Emri Gönder</button>
+        </div>
+
+        <!-- Sağ: Birleşik Açık Pozisyonlar + Canlı Koç + Kapalı Geçmiş -->
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Açık Pozisyonlar &amp; Canlı Koçluk (<span id="openCount">0</span>)</h2>
+                <div class="muted">Tüm açık işlemleriniz ATR, EMA, RSI ve R:R durumuna göre canlı izlenir.</div>
+              </div>
+              <button id="aiPosCoachBtn" class="primary sm">✨ MevO AI ile Açık İşlemleri Yorumla</button>
+            </div>
+            <div id="portfolioWarnings"></div>
+            <div id="aiPosOverall" class="brief-box"></div>
+            <div id="openPositionsList" class="pos-list">
+              <div class="muted">Şu an açık pozisyon bulunmuyor.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Kapanmış Pozisyonlar (<span id="closedCount">0</span>)</h2>
+              <label style="font-size:0.8rem;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:6px;">
+                <input type="checkbox" id="showAllClosedChk" onchange="renderClosedTable()" /> Tüm Sembolleri Göster
+              </label>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Kaynak</th>
+                    <th>Kapanış (TR)</th>
+                    <th>Sembol</th>
+                    <th>Yön</th>
+                    <th>Lot</th>
+                    <th>Açılış → Kapanış</th>
+                    <th>Çıkış</th>
+                    <th>Net P/L</th>
+                  </tr>
+                </thead>
+                <tbody id="closedBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 2: FIRSATLAR & OTOPİLOT -->
+    <section id="view-opp" class="view">
+      <div class="layout-opp">
+        <!-- Sol: Fırsat Tarayıcı -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">MevO Canlı Fırsatlar &amp; Bağımsız Piyasa Araştırması</h2>
+              <div id="scanTime" class="muted">Henüz taranmadı</div>
+            </div>
+            <button id="scanBtn" class="primary">🔍 Fırsatları Şimdi Tara</button>
+          </div>
+          <div id="marketBrief" class="brief-box"></div>
+          <div id="oppList" class="opp-grid">
+            <div class="muted">Seçili aktif sembollerde teknik + bağımsız piyasa analizi için <b>"Fırsatları Şimdi Tara"</b> butonuna tıklayın.</div>
+          </div>
+        </div>
+
+        <!-- Sağ: Otopilot & Risk Modu -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Otopilot &amp; Risk Modu</h2>
+            <span id="apBadge" class="badge b-WAIT">KAPALI</span>
+          </div>
+          <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface-3);border:1px solid var(--border);border-radius:9px;cursor:pointer;margin-bottom:12px;">
+            <input id="apEnabled" type="checkbox" style="width:18px;height:18px;" />
+            <span style="font-weight:700;">Otomatik Alım-Satım (Otopilot) Aktif</span>
+          </label>
+
+          <div class="field">
+            <label>Risk Modu Seçimi (Tek Tıkla Optimize Ayar)</label>
+            <div id="modeBar" class="mode-grid"></div>
+            <div id="modeDesc" class="muted" style="margin-top:4px;"></div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label>Giriş Mumu</label>
+              <select id="apEntryTf"><option>M1</option><option>M5</option><option selected>M15</option><option>M30</option><option>H1</option><option>H4</option></select>
+            </div>
+            <div class="field">
+              <label>Trend Mumu</label>
+              <select id="apTrendTf"><option>M5</option><option>M15</option><option>M30</option><option selected>H1</option><option>H4</option><option>D1</option></select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>İşlem Lotu</label><input id="apLot" type="number" step="0.01" /></div>
+            <div class="field"><label>Maks. Lot Sınırı</label><input id="apMaxLot" type="number" step="0.01" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Maks. Açık Pozisyon</label><input id="apMaxPos" type="number" min="1" max="10" /></div>
+            <div class="field"><label>Günlük Zarar Limiti</label><input id="apDailyLoss" type="number" step="10" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Min. Güven (%)</label><input id="apMinConf" type="number" min="50" max="95" /></div>
+            <div class="field"><label>Tarama Sıklığı (dk)</label><input id="apInterval" type="number" min="1" max="240" /></div>
+          </div>
+
+          <button id="saveApBtn" class="primary" style="width:100%;margin-bottom:12px;">Ayarları Kaydet</button>
+          <div class="muted" style="margin-bottom:5px;font-weight:600;">Canlı İşlem &amp; Otopilot Kayıtları</div>
+          <div id="logBox" class="log-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 3: PERFORMANS & DERSLER -->
+    <section id="view-perf" class="view">
+      <div class="kpi-grid">
+        <div class="kpi-box"><span>Kapanmış İşlem (Seçili)</span><strong id="kTrades">-</strong></div>
+        <div class="kpi-box"><span>Kazanma Oranı</span><strong id="kWinRate">-</strong></div>
+        <div class="kpi-box"><span>Net Kâr / Zarar</span><strong id="kNet">-</strong></div>
+        <div class="kpi-box"><span>Profit Factor</span><strong id="kPF">-</strong></div>
+        <div class="kpi-box"><span>Maks. Düşüş (Drawdown)</span><strong id="kDD">-</strong></div>
+        <div class="kpi-box"><span>Tespit Edilen Hatalar</span><strong id="kMistakes" class="warn">-</strong></div>
+      </div>
+
+      <div class="layout-2col">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">MevO Öğrenilen Dersler &amp; Hata Analizi</h2>
+              <div class="muted">Geçmiş işlemlerinizden çıkarılan kişisel kurallar</div>
+            </div>
+            <button id="analyzeBtn" class="primary sm">🧠 Geçmişimi Analiz Et &amp; Öğren</button>
+          </div>
+          <div id="analyzeSummary" class="brief-box"></div>
+          <div id="lessonsList" style="margin-bottom:16px;"></div>
+
+          <h3 style="font-size:0.88rem;margin:0 0 8px 0;">Otomatik Hata Tespiti</h3>
+          <div id="mistakesDetail" class="muted" style="line-height:1.7;">-</div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Sembol Bazlı Performans</h2>
+            <div class="table-wrap" style="max-height:220px;">
+              <table>
+                <thead><tr><th>Sembol</th><th>İşlem</th><th>Kazanma %</th><th>Net P/L</th></tr></thead>
+                <tbody id="symbolBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Saatlik Performans (TR Saati)</h2>
+            <div class="table-wrap" style="max-height:220px;">
+              <table>
+                <thead><tr><th>Saat (TR)</th><th>İşlem</th><th>Kazanma %</th><th>Net P/L</th></tr></thead>
+                <tbody id="hourBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 4: MEVO SOHBET -->
+    <section id="view-chat" class="view">
+      <div class="card chat-layout">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">MevO Yapay Zekâ Asistanı</h2>
+            <div class="muted">Gerçek MT5 işlem geçmişinize ve kayıtlı derslerinize hakim kişisel asistanınız.</div>
+          </div>
+          <button id="clearChatBtn" class="sm">Sohbeti Temizle</button>
+        </div>
+        <div class="quick-prompts">
+          <button class="sm" onclick="askQuick('Son işlemlerimde en çok tekrarladığım hata nedir ve nasıl düzeltirim?')">En büyük hatam ne?</button>
+          <button class="sm" onclick="askQuick('Hangi sembol ve saatlerde en yüksek kazanma oranına sahibim?')">En başarılı saat ve sembollerim</button>
+          <button class="sm" onclick="askQuick('Bugün yeni işlem açmadan önce hangi 3 kurala dikkat etmeliyim?')">Bugün için 3 altın kural</button>
+        </div>
+        <div id="chatBox" class="chat-box"></div>
+        <form id="chatForm" style="display:flex;gap:8px;">
+          <input id="chatInput" type="text" style="flex:1;padding:10px 12px;" placeholder="MevO'ya bir soru sorun..." required />
+          <button type="submit" id="sendBtn" class="primary" style="padding:10px 20px;">Gönder</button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modern Toast & Modal -->
+  <div id="toastWrap" class="toast-wrap"></div>
+  <div id="confirmModal" class="modal-backdrop" onclick="if(event.target===this) closeModal(false)">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <h3 id="modalTitle" style="margin:0;font-size:1rem;">İşlem Onayı</h3>
+        <button class="toast-close" onclick="closeModal(false)">&times;</button>
+      </div>
+      <div id="modalSubtitle" class="muted"></div>
+      <div id="modalDetails" class="modal-details"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" onclick="closeModal(false)">Vazgeç</button>
+        <button type="button" id="modalConfirmBtn" class="primary" onclick="closeModal(true)">Onayla</button>
+>>>>>>> 45e21aa (Initial commit of MT5 AI Coach project with UI redesign and bug fixes)
       </div>
     </div>
   </div>
 
+<<<<<<< HEAD
   <!-- BOT SETTINGS MODAL -->
   <div id="bot-settings-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="bot-settings-panel bg-[#14181f] border border-gray-800 rounded-2xl w-full p-5 shadow-2xl">
@@ -1431,5 +2060,574 @@
   <script src="/static/account-menu.js?v=1"></script>
   <script src="/static/notify-center.js?v=3"></script>
   <script src="/static/health.js?v=4"></script>
+=======
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    /* View Navigation */
+    window.switchView = (name) => {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      const target = $(`view-${name}`);
+      if (target) target.classList.add("active");
+      localStorage.setItem("mevo_active_tab", name);
+    };
+    const savedTab = localStorage.getItem("mevo_active_tab");
+    if (savedTab && $(`view-${savedTab}`)) window.switchView(savedTab);
+
+    /* Order Side Toggle */
+    let orderSide = "BUY";
+    window.setOrderSide = (side) => {
+      orderSide = side;
+      $("sideBuy").className = `side-btn ${side === 'BUY' ? 'active-buy' : ''}`;
+      $("sideSell").className = `side-btn ${side === 'SELL' ? 'active-sell' : ''}`;
+      const btn = $("submitOrderBtn");
+      btn.textContent = `${side} Emri Gönder`;
+      btn.className = side === "BUY" ? "buy" : "sell";
+    };
+
+    /* Toast & Error Humanizer */
+    function humanizeError(msg) {
+      const m = String(msg || "");
+      if (m.includes("10018") || m.toLowerCase().includes("market closed")) return "Piyasa şu an kapalı (MT5 10018). Seans açıldığında deneyin.";
+      if (m.includes("10019") || m.toLowerCase().includes("no money")) return "Yetersiz teminat (MT5 10019). Lot miktarını düşürün.";
+      if (m.includes("10016") || m.toLowerCase().includes("invalid stops")) return "Geçersiz SL/TP mesafesi (MT5 10016).";
+      if (m.includes("10025") || m.toLowerCase().includes("no changes")) return "SL/TP değerleri zaten aynı.";
+      if (m.includes("10027") || m.toLowerCase().includes("autotrading disabled")) return "MT5 terminalinde Algo Trading kapalı (MT5 10027).";
+      return m;
+    }
+    function showToast(type, title, msg) {
+      const el = document.createElement("div");
+      el.className = `toast t-${type}`;
+      el.innerHTML = `
+        <div>${type === "err" ? "⚠️" : "✅"}</div>
+        <div style="flex:1;"><div class="toast-title">${title}</div><div class="toast-msg">${msg}</div></div>
+        <button class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+      `;
+      $("toastWrap").appendChild(el);
+      setTimeout(() => el.remove(), type === "err" ? 6500 : 4000);
+    }
+    const showErr = (m) => { if (m) showToast("err", "Uyarı", humanizeError(m)); };
+    const showOk = (m) => { if (m) showToast("ok", "Başarılı", m); };
+
+    /* Modal */
+    let modalResolver = null;
+    function openConfirmModal({ title, subtitle, rows, confirmText, confirmClass }) {
+      $("modalTitle").textContent = title;
+      $("modalSubtitle").textContent = subtitle || "";
+      $("modalDetails").innerHTML = (rows || []).map(([k, v]) => `<div class="modal-row"><span class="muted">${k}</span><b>${v}</b></div>`).join("");
+      const btn = $("modalConfirmBtn");
+      btn.textContent = confirmText || "Onayla";
+      btn.className = confirmClass || "primary";
+      $("confirmModal").classList.add("open");
+      return new Promise(r => { modalResolver = r; });
+    }
+    window.closeModal = (res) => {
+      $("confirmModal").classList.remove("open");
+      if (modalResolver) { const r = modalResolver; modalResolver = null; r(res); }
+    };
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(false); });
+
+    const fmt = (n) => (n >= 0 ? "+" : "") + Number(n).toFixed(2);
+    const cls = (n) => (n > 0 ? "pos" : n < 0 ? "neg" : "");
+    const srcBadge = (src) => {
+      const s = src || "Orijinal MT5";
+      const c = s === "MevO" ? "src-mevo" : s === "HMA Bot" ? "src-hma" : s === "Web Panel" ? "src-web" : "src-mt5";
+      return `<span class="src-badge ${c}">${s}</span>`;
+    };
+    const exitBadge = (t) => {
+      if (t.tp_hit) return '<span class="badge b-BUY">TP ✓</span>';
+      if (t.sl_hit) return '<span class="badge b-SELL">SL</span>';
+      return `<span class="muted">${t.had_sl ? 'SL✓' : 'SL✗'} · Manuel</span>`;
+    };
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      return data;
+    }
+
+    let watchlistSymbols = [], disabledSymbols = [], selectedSymbols = [];
+    let currentRiskMode = "normal", riskModesList = [], cachedDashboard = null, searchTimer = null;
+
+    /* Watchlist Chips */
+    function renderSelectedSymbols(watchlist, disabled, active) {
+      watchlistSymbols = watchlist || active || [];
+      disabledSymbols = disabled || [];
+      selectedSymbols = active || [];
+      $("selectedChips").innerHTML = watchlistSymbols.map(s => {
+        const isP = disabledSymbols.includes(s);
+        return `
+          <span class="chip ${isP ? 'passive' : ''}" title="${isP ? 'Aktif yapmak için tıkla' : 'Pasife almak için tıkla'}">
+            <span class="chip-label" onclick="toggleSymbol('${s}')">${s}</span>
+            <button class="chip-del" title="Sil" onclick="event.stopPropagation(); removeSymbol('${s}')">&times;</button>
+          </span>
+        `;
+      }).join("");
+      const prev = $("tSymbol").value;
+      $("tSymbol").innerHTML = selectedSymbols.map(s => `<option value="${s}">${s}</option>`).join("");
+      if (selectedSymbols.includes(prev)) $("tSymbol").value = prev;
+    }
+
+    async function saveSymbols(wl, dis) {
+      try {
+        const res = await api("/api/symbols/selected", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbols: wl, disabled: dis }),
+        });
+        await loadDashboard(false);
+        if (res.autopilot && res.autopilot.enabled) {
+          showOk("Aktif semboller güncellendi — Otopilot yeni sembolleri tarıyor...");
+          setTimeout(() => loadDashboard(true), 5000);
+        }
+      } catch (e) { showErr(e.message); }
+    }
+    window.toggleSymbol = (s) => {
+      const nextDis = disabledSymbols.includes(s) ? disabledSymbols.filter(x => x !== s) : [...disabledSymbols, s];
+      if (!watchlistSymbols.some(x => !nextDis.includes(x))) { showErr("En az 1 sembol aktif kalmalı."); return; }
+      saveSymbols(watchlistSymbols, nextDis);
+    };
+    window.addSymbol = (s) => {
+      $("symDropdown").style.display = "none"; $("symSearch").value = "";
+      if (watchlistSymbols.includes(s)) { if (disabledSymbols.includes(s)) toggleSymbol(s); return; }
+      saveSymbols([...watchlistSymbols, s], disabledSymbols);
+    };
+    window.removeSymbol = (s) => {
+      const wl = watchlistSymbols.filter(x => x !== s), dis = disabledSymbols.filter(x => x !== s);
+      if (!wl.some(x => !dis.includes(x))) { showErr("En az 1 aktif sembol kalmalı."); return; }
+      saveSymbols(wl, dis);
+    };
+
+    $("symSearch").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      const q = $("symSearch").value.trim();
+      searchTimer = setTimeout(async () => {
+        try {
+          const res = await api(`/api/symbols?q=${encodeURIComponent(q)}`);
+          const items = (res.symbols || []).filter(x => !watchlistSymbols.includes(x.symbol));
+          const dd = $("symDropdown");
+          dd.innerHTML = items.slice(0, 30).map(x => `<div class="sym-item" onclick="addSymbol('${x.symbol}')"><b>${x.symbol}</b> <span class="muted">${x.description || ''}</span></div>`).join("") || '<div class="sym-item muted">Sonuç yok</div>';
+          dd.style.display = "block";
+        } catch (e) { showErr(e.message); }
+      }, 200);
+    });
+    $("symSearch").addEventListener("focus", () => { if (!$("symSearch").value.trim()) $("symSearch").dispatchEvent(new Event("input")); });
+    document.addEventListener("click", e => { if (!e.target.closest(".sym-picker")) $("symDropdown").style.display = "none"; });
+
+    /* Risk Modes */
+    function renderRiskModes(modes, activeKey) {
+      riskModesList = modes || riskModesList;
+      currentRiskMode = activeKey || "normal";
+      $("modeBar").innerHTML = riskModesList.map(m => `
+        <button type="button" class="mode-btn m-${m.key} ${m.key === currentRiskMode ? 'active' : ''}" onclick="selectMode('${m.key}')">${m.label}</button>
+      `).join("");
+      const active = riskModesList.find(m => m.key === currentRiskMode);
+      $("modeDesc").textContent = active ? active.desc : "";
+    }
+    window.selectMode = async (modeKey) => {
+      try {
+        const res = await api(`/api/autopilot/mode/${modeKey}`, { method: "POST" });
+        const ap = res.autopilot;
+        renderRiskModes(riskModesList, ap.risk_mode);
+        $("apLot").value = ap.lot_size; $("apMaxLot").value = ap.max_lot;
+        $("apMaxPos").value = ap.max_open_positions; $("apDailyLoss").value = ap.daily_loss_limit;
+        $("apMinConf").value = ap.min_confidence; $("apInterval").value = ap.interval_minutes;
+        if (ap.entry_tf) $("apEntryTf").value = ap.entry_tf;
+        if (ap.trend_tf) $("apTrendTf").value = ap.trend_tf;
+        renderLogs(res.logs);
+        showOk(`Risk modu: ${(riskModesList.find(m => m.key === ap.risk_mode) || {}).label || ap.risk_mode}`);
+      } catch (e) { showErr(e.message); }
+    };
+
+    /* Unified Open Positions + Coach Renderer */
+    function renderOpenAndCoach(pc) {
+      const warns = (pc && pc.portfolio_warnings) || [];
+      $("portfolioWarnings").innerHTML = warns.map(w => `<div class="warn-strip">⚠️ ${w}</div>`).join("");
+
+      const aiBox = $("aiPosOverall");
+      if (pc && pc.ai_overall) {
+        aiBox.innerHTML = `<strong>MevO AI Portföy Yorumu (${pc.ai_updated_at || ''}):</strong> ${pc.ai_overall}`;
+        aiBox.style.display = "block";
+      } else { aiBox.style.display = "none"; }
+
+      const items = (pc && pc.items) || [];
+      $("openCount").textContent = items.length;
+      $("navOpenBadge").textContent = items.length;
+      if (!items.length) {
+        $("openPositionsList").innerHTML = '<div class="muted" style="padding:12px 0;">Şu an açık pozisyonunuz bulunmuyor.</div>';
+        return;
+      }
+
+      $("openPositionsList").innerHTML = items.map(it => {
+        const rTxt = it.r_multiple !== null && it.r_multiple !== undefined ? ` (${it.r_multiple >= 0 ? '+' : ''}${it.r_multiple}R)` : "";
+        const outTag = !it.in_watchlist ? `<span class="badge b-warn">Liste Dışı</span>` : "";
+        const halfVol = Number((it.volume / 2).toFixed(2));
+        let quickBtn = "";
+        if (it.quick_action === "SET_SLTP" || it.quick_action === "BREAKEVEN" || it.quick_action === "TRAIL_SL") {
+          quickBtn = `<button class="sm primary" onclick="quickModifySLTP(${it.ticket},'${it.symbol}',${it.suggested_sl},${it.suggested_tp || 0})">${it.quick_label}</button>`;
+        } else if (it.quick_action === "PARTIAL_CLOSE") {
+          quickBtn = `<button class="sm amber" onclick="partialClosePos(${it.ticket},'${it.symbol}',${Math.max(0.01, halfVol)})">${it.quick_label}</button>`;
+        }
+
+        const ai = it.ai_advice;
+        const aiLine = ai ? `<div class="ind-box" style="margin-top:6px;"><b>MevO AI (${ai.action || 'YORUM'}):</b> ${ai.comment || ''} ${(ai.recommended_sl > 0 && ai.recommended_sl !== it.sl) ? `<button class="sm primary" style="margin-left:8px;" onclick="quickModifySLTP(${it.ticket},'${it.symbol}',${ai.recommended_sl},${ai.recommended_tp || it.tp || 0})">SL -> ${ai.recommended_sl}</button>` : ''}</div>` : "";
+
+        return `
+          <div class="pos-item sev-${it.severity}">
+            <div class="pos-top">
+              <div class="pos-ident">
+                ${srcBadge(it.source)}
+                <strong style="font-size:0.95rem;">${it.symbol}</strong>
+                <span class="badge b-${it.direction}">${it.direction} ${it.volume}</span>
+                ${outTag}
+                <span class="pos-prices">#${it.ticket} · Giriş: <b>${it.price_open}</b> → Güncel: <b>${it.price_current}</b> · SL: <b>${it.sl || 'YOK'}</b> · TP: <b>${it.tp || 'YOK'}</b> · ${it.age_min}dk</span>
+              </div>
+              <div class="pos-pnl ${cls(it.net_profit)}">${fmt(it.net_profit)} USD<span class="muted" style="font-size:0.78rem;font-weight:500;">${rTxt}</span></div>
+            </div>
+            <div class="pos-coach-bar">
+              <div class="pos-advice-txt">
+                <span class="badge b-${it.severity}">${it.status}</span>
+                <span style="margin-left:4px;">${it.headline}</span>
+                ${it.detail ? `<span class="muted"> — ${it.detail}</span>` : ""}
+              </div>
+              <div class="pos-actions">
+                ${quickBtn}
+                <button class="sm" onclick="openEditSLTP(${it.ticket},'${it.symbol}','${it.direction}',${it.price_open},${it.price_current},${it.sl || 0},${it.tp || 0})">SL/TP</button>
+                ${it.volume >= 0.02 ? `<button class="sm amber" onclick="partialClosePos(${it.ticket},'${it.symbol}',${halfVol})">%50</button>` : ""}
+                <button class="sm sell" onclick="closePos(${it.ticket},'${it.symbol}',${it.volume})">Kapat</button>
+              </div>
+            </div>
+            ${aiLine}
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.renderClosedTable = () => {
+      if (!cachedDashboard) return;
+      const showAll = $("showAllClosedChk").checked;
+      const list = showAll ? (cachedDashboard.all_closed_trades || []) : (cachedDashboard.analysis.recent_trades || []);
+      const totalCnt = showAll ? (cachedDashboard.all_closed_total || list.length) : (cachedDashboard.analysis.summary.total_trades || list.length);
+      $("closedCount").textContent = totalCnt;
+      $("closedBody").innerHTML = list.slice(0, 80).map(t => `
+        <tr>
+          <td>${srcBadge(t.source)}</td>
+          <td>${t.close_time}</td>
+          <td><b>${t.symbol}</b></td>
+          <td><span class="badge b-${t.direction}">${t.direction}</span></td>
+          <td>${t.volume}</td>
+          <td class="muted">${t.open_price} → ${t.close_price}</td>
+          <td>${exitBadge(t)}</td>
+          <td class="${cls(t.net_pnl)}"><b>${fmt(t.net_pnl)}</b></td>
+        </tr>
+      `).join("") || '<tr><td colspan="8" class="muted">Seçili dönemde kapalı pozisyon yok.</td></tr>';
+    };
+
+    function renderOpportunities(opps, scanAt, brief) {
+      if (scanAt) $("scanTime").textContent = `Son tarama: ${scanAt}`;
+      const briefBox = $("marketBrief");
+      if (brief) { briefBox.innerHTML = `<strong>MevO Bağımsız Piyasa Özeti:</strong> ${brief}`; briefBox.style.display = "block"; }
+      else { briefBox.style.display = "none"; }
+
+      const actionable = (opps || []).filter(o => o.action === "BUY" || o.action === "SELL").length;
+      $("navOppBadge").textContent = actionable;
+
+      if (!opps || !opps.length) {
+        $("oppList").innerHTML = '<div class="muted">Henüz taranmış fırsat yok. Sağ üstteki <b>"Fırsatları Şimdi Tara"</b> butonuna tıklayın.</div>';
+        return;
+      }
+      const defaultLot = Number($("apLot").value || $("tLot").value || 0.05);
+      $("oppList").innerHTML = opps.map(o => `
+        <div class="opp-card">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:1rem;">${o.symbol}</strong>
+              <span class="badge b-${o.action}">${o.action} · %${o.confidence}</span>
+            </div>
+            <div class="muted">Fiyat: <b>${o.entry}</b> · RSI(${o.entry_tf || 'M15'}/${o.trend_tf || 'H1'}): ${o.rsi_entry ?? '-'}/${o.rsi_trend ?? '-'}</div>
+            ${o.action !== "WAIT" ? `<div class="muted" style="margin-top:3px;">SL: <b>${o.sl}</b> · TP: <b>${o.tp}</b></div>` : ""}
+            <div style="font-size:0.83rem;margin:8px 0;">${o.reason}</div>
+            ${o.independent_view ? `<div class="ind-box"><b>Bağımsız Görüş:</b> ${o.independent_view}</div>` : ""}
+          </div>
+          ${o.action !== "WAIT" ? `<button class="${o.action === 'BUY' ? 'buy' : 'sell'}" style="width:100%;margin-top:10px;" onclick="applyOpp('${o.symbol}','${o.action}',${defaultLot},${o.sl},${o.tp})">Düzenle &amp; Uygula (${o.action})</button>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function renderLogs(logs) {
+      $("logBox").innerHTML = (logs || []).map(l => `<div>[${l.created_at}] <b>${l.level}</b>: ${l.message}</div>`).join("") || '<div class="muted">Kayıt yok.</div>';
+    }
+
+    function renderLessons(lessons) {
+      $("lessonsList").innerHTML = (lessons || []).map(l => `
+        <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--surface-3);">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><span class="badge b-${l.category || 'kural'}">${l.category || 'kural'}</span> <strong style="margin-left:4px;">${l.title}</strong></div>
+            <button class="sm" onclick="delLesson(${l.id})">Sil</button>
+          </div>
+          <div class="muted" style="margin-top:4px;">${l.detail}</div>
+        </div>
+      `).join("") || '<div class="muted">Henüz kayıtlı ders yok. "Geçmişimi Analiz Et &amp; Öğren" butonuna basın.</div>';
+    }
+
+    function renderMessages(msgs) {
+      const box = $("chatBox");
+      box.innerHTML = (msgs || []).map(m => `<div class="msg ${m.role}">${m.content}</div>`).join("") || '<div class="muted">MevO\'ya işlem geçmişiniz, hatalarınız veya açık pozisyonlarınız hakkında her şeyi sorabilirsiniz.</div>';
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function loadDashboard(silent = false) {
+      try {
+        const d = await api(`/api/dashboard?days=${$("daysSelect").value}`);
+        cachedDashboard = d;
+        const a = d.account, s = d.analysis.summary, m = d.analysis.mistakes, ap = d.autopilot;
+
+        /* Top Bar Pills */
+        $("accountMeta").textContent = `${a.login} · ${a.server}`;
+        $("topBalance").textContent = `${a.balance.toFixed(2)} ${a.currency}`;
+        $("topEquity").textContent = `${a.equity.toFixed(2)} ${a.currency}`;
+        $("topOpenPnl").textContent = `${fmt(a.profit)} ${a.currency}`;
+        $("topOpenPnl").className = cls(a.profit);
+        $("topTodayPnl").textContent = `${fmt(d.today_pnl)} ${a.currency}`;
+        $("topTodayPnl").className = cls(d.today_pnl);
+        const modeObj = (d.risk_modes || []).find(x => x.key === ap.risk_mode);
+        $("topApState").textContent = ap.enabled ? `AKTİF · ${modeObj ? modeObj.label : ap.risk_mode}` : "KAPALI";
+        $("topApState").className = ap.enabled ? "pos" : "muted";
+
+        renderSelectedSymbols(d.watchlist_symbols || d.selected_symbols || [], d.disabled_symbols || [], d.selected_symbols || []);
+        renderRiskModes(d.risk_modes || [], ap.risk_mode || "normal");
+        renderOpenAndCoach(d.position_coaching);
+        renderClosedTable();
+        renderOpportunities(d.opportunities, d.last_scan_at, d.market_brief);
+        renderLogs(d.logs);
+
+        const activeId = document.activeElement ? document.activeElement.id : "";
+        if (!silent || !activeId.startsWith("ap")) {
+          $("apEnabled").checked = !!ap.enabled;
+          $("apBadge").textContent = ap.enabled ? "AKTİF" : "KAPALI";
+          $("apBadge").className = `badge ${ap.enabled ? 'b-BUY' : 'b-WAIT'}`;
+          if (ap.entry_tf) $("apEntryTf").value = ap.entry_tf;
+          if (ap.trend_tf) $("apTrendTf").value = ap.trend_tf;
+          $("apLot").value = ap.lot_size; $("apMaxLot").value = ap.max_lot;
+          $("apMaxPos").value = ap.max_open_positions; $("apDailyLoss").value = ap.daily_loss_limit;
+          $("apMinConf").value = ap.min_confidence; $("apInterval").value = ap.interval_minutes;
+        }
+
+        /* Performance Tab */
+        $("kTrades").textContent = `${s.total_trades} (${s.wins}G / ${s.losses}K)`;
+        $("kWinRate").textContent = `${s.win_rate}%`;
+        $("kNet").textContent = `${fmt(s.net_pnl)} ${a.currency}`;
+        $("kNet").className = cls(s.net_pnl);
+        $("kPF").textContent = s.profit_factor;
+        $("kDD").textContent = `-${s.max_drawdown.toFixed(2)} ${a.currency}`;
+        $("kMistakes").textContent = m.revenge_count + m.no_sl_loss_count + m.oversized_loss_count;
+
+        $("mistakesDetail").innerHTML = `
+          • Stopsuz (SL'siz) zararlı işlem: <b>${m.no_sl_loss_count}</b> (${fmt(m.no_sl_loss_pnl)} ${a.currency})<br>
+          • Kayıp sonrası 15 dk içinde lot büyüterek açılan (Revenge): <b>${m.revenge_count}</b> (${fmt(m.revenge_pnl)} ${a.currency})<br>
+          • 2+ ardışık kayıp sonrası açılan işlem: <b>${m.after_loss_streak_count}</b> (${fmt(m.after_loss_streak_pnl)} ${a.currency})<br>
+          • Medyan lotun (${m.median_lot}) 2x+ üstü zararlı işlem: <b>${m.oversized_loss_count}</b> (${fmt(m.oversized_loss_pnl)} ${a.currency})
+        `;
+        $("symbolBody").innerHTML = (d.analysis.by_symbol || []).map(x => `
+          <tr><td><b>${x.symbol}</b></td><td>${x.trades}</td><td>${x.win_rate}%</td><td class="${cls(x.net_pnl)}"><b>${fmt(x.net_pnl)}</b></td></tr>
+        `).join("") || '<tr><td colspan="4" class="muted">Veri yok</td></tr>';
+
+        $("hourBody").innerHTML = (d.analysis.by_hour || []).map(h => `
+          <tr><td><b>${String(h.hour_tr).padStart(2,'0')}:00</b></td><td>${h.trades}</td><td>${h.win_rate}%</td><td class="${cls(h.net_pnl)}"><b>${fmt(h.net_pnl)}</b></td></tr>
+        `).join("") || '<tr><td colspan="4" class="muted">Veri yok</td></tr>';
+
+        renderLessons(d.lessons || []);
+        if (!silent) renderMessages(d.messages || []);
+      } catch (e) { if (!silent) showErr(e.message); }
+    }
+
+    /* Trading & Position Actions */
+    async function sendOrder(symbol, direction, volume, sl, tp, comment) {
+      try {
+        const res = await api("/api/trade/order", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbol, direction, volume, sl: sl || 0, tp: tp || 0, comment }),
+        });
+        showOk(`Emir açıldı: ${res.symbol} ${res.direction} ${res.volume} lot @ ${res.price}`);
+        loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    }
+
+    $("submitOrderBtn").onclick = () => sendOrder($("tSymbol").value, orderSide, Number($("tLot").value), Number($("tSL").value || 0), Number($("tTP").value || 0), "MevO Manuel");
+    $("refreshBtn").onclick = () => loadDashboard(false);
+    $("daysSelect").onchange = () => loadDashboard(false);
+
+    window.syncModalDir = () => {
+      const sel = $("mDir"); if (!sel) return;
+      const dir = sel.value, btn = $("modalConfirmBtn");
+      btn.textContent = `${dir} Emrini Gönder`;
+      btn.className = dir === "BUY" ? "buy" : "sell";
+    };
+
+    window.applyOpp = async (symbol, direction, volume, sl, tp) => {
+      const ok = await openConfirmModal({
+        title: `${symbol} Emrini Düzenle & Gönder`,
+        subtitle: "Değerleri düzenleyip doğrudan MT5 hesabınıza gönderebilirsiniz.",
+        rows: [
+          ["Sembol", `<span>${symbol}</span>`],
+          ["Yön", `<select id="mDir" onchange="syncModalDir()"><option value="BUY" ${direction === "BUY" ? "selected" : ""}>BUY (AL)</option><option value="SELL" ${direction === "SELL" ? "selected" : ""}>SELL (SAT)</option></select>`],
+          ["Lot", `<input id="mLot" type="number" step="0.01" min="0.01" value="${volume}" />`],
+          ["Stop Loss (SL)", `<input id="mSL" type="number" step="any" value="${sl || 0}" />`],
+          ["Take Profit (TP)", `<input id="mTP" type="number" step="any" value="${tp || 0}" />`],
+        ],
+        confirmText: `${direction} Emrini Gönder`,
+        confirmClass: direction === "BUY" ? "buy" : "sell",
+      });
+      if (!ok) return;
+      sendOrder(symbol, $("mDir").value, Number($("mLot").value), Number($("mSL").value || 0), Number($("mTP").value || 0), "MevO Firsat");
+    };
+
+    window.openEditSLTP = async (ticket, symbol, direction, openPrice, curPrice, sl, tp) => {
+      const ok = await openConfirmModal({
+        title: `#${ticket} ${symbol} (${direction}) SL / TP`,
+        subtitle: `Giriş: ${openPrice} · Güncel: ${curPrice}`,
+        rows: [
+          ["Stop Loss (SL)", `<input id="eSL" type="number" step="any" value="${sl || 0}" />`],
+          ["Take Profit (TP)", `<input id="eTP" type="number" step="any" value="${tp || 0}" />`],
+        ],
+        confirmText: "Güncelle", confirmClass: "primary",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/trade/modify/${ticket}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sl: Number($("eSL").value || 0), tp: Number($("eTP").value || 0) }),
+        });
+        showOk(`#${ticket} SL/TP güncellendi.`); loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    };
+
+    window.quickModifySLTP = async (ticket, symbol, newSL, newTP) => {
+      const ok = await openConfirmModal({
+        title: `#${ticket} ${symbol} Koruma Güncelle`,
+        subtitle: "Önerilen SL / TP değerlerini kontrol edip onaylayın.",
+        rows: [
+          ["Yeni Stop Loss", `<input id="qSL" type="number" step="any" value="${newSL || 0}" />`],
+          ["Yeni Take Profit", `<input id="qTP" type="number" step="any" value="${newTP || 0}" />`],
+        ],
+        confirmText: "Uygula", confirmClass: "primary",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/trade/modify/${ticket}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sl: Number($("qSL").value || 0), tp: Number($("qTP").value || 0) }),
+        });
+        showOk(`#${ticket} SL/TP güncellendi.`); loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    };
+
+    window.partialClosePos = async (ticket, symbol, vol) => {
+      const ok = await openConfirmModal({
+        title: `#${ticket} ${symbol} Kısmi Kapat`,
+        subtitle: "Kapatılacak lot miktarını onaylayın.",
+        rows: [["Kapatılacak Lot", `<input id="pVol" type="number" step="0.01" min="0.01" value="${vol}" />`]],
+        confirmText: "Kısmi Kapat", confirmClass: "amber",
+      });
+      if (!ok) return;
+      try {
+        const res = await api(`/api/trade/close/${ticket}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ volume: Number($("pVol").value) }),
+        });
+        showOk(`#${ticket} kısmi kapatıldı (${res.closed_volume} lot).`); loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    };
+
+    window.closePos = async (ticket, symbol, vol) => {
+      const ok = await openConfirmModal({
+        title: "Pozisyonu Kapat",
+        subtitle: "Seçili pozisyon piyasa fiyatından tamamen kapatılacak.",
+        rows: [["Pozisyon", `#${ticket} ${symbol}`], ["Miktar", `${vol} lot`]],
+        confirmText: "Tamamen Kapat", confirmClass: "sell",
+      });
+      if (!ok) return;
+      try {
+        const res = await api(`/api/trade/close/${ticket}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ volume: 0 }),
+        });
+        showOk(`Pozisyon kapatıldı (#${ticket}, P/L: ${fmt(res.profit)})`); loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    };
+
+    $("aiPosCoachBtn").onclick = async () => {
+      $("aiPosCoachBtn").disabled = true; $("aiPosCoachBtn").textContent = "Yorumlanıyor...";
+      try {
+        await api("/api/positions/coach", { method: "POST" });
+        await loadDashboard(false);
+        showOk("Açık pozisyonlar yorumlandı.");
+      } catch (e) { showErr(e.message); }
+      finally { $("aiPosCoachBtn").disabled = false; $("aiPosCoachBtn").textContent = "✨ MevO AI ile Açık İşlemleri Yorumla"; }
+    };
+
+    $("scanBtn").onclick = async () => {
+      $("scanBtn").disabled = true; $("scanBtn").textContent = "Taranıyor...";
+      try {
+        const res = await api("/api/opportunities/scan", { method: "POST" });
+        renderOpportunities(res.opportunities, res.scanned_at, res.market_brief);
+        showOk(`${res.opportunities.length} sembol tarandı.`);
+      } catch (e) { showErr(e.message); }
+      finally { $("scanBtn").disabled = false; $("scanBtn").textContent = "🔍 Fırsatları Şimdi Tara"; }
+    };
+
+    $("saveApBtn").onclick = async () => {
+      try {
+        const res = await api("/api/autopilot", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            enabled: $("apEnabled").checked, risk_mode: currentRiskMode,
+            entry_tf: $("apEntryTf").value, trend_tf: $("apTrendTf").value,
+            lot_size: Number($("apLot").value), max_lot: Number($("apMaxLot").value),
+            max_open_positions: Number($("apMaxPos").value), daily_loss_limit: Number($("apDailyLoss").value),
+            min_confidence: Number($("apMinConf").value), interval_minutes: Number($("apInterval").value),
+          }),
+        });
+        renderLogs(res.logs); showOk("Otopilot ayarları kaydedildi."); loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    };
+
+    $("analyzeBtn").onclick = async () => {
+      $("analyzeBtn").disabled = true; $("analyzeBtn").textContent = "Analiz ediliyor...";
+      try {
+        const res = await api("/api/analyze", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ days: Number($("daysSelect").value) }),
+        });
+        if (res.summary) { $("analyzeSummary").textContent = res.summary; $("analyzeSummary").style.display = "block"; }
+        renderLessons(res.lessons); showOk("Geçmiş analizi güncellendi.");
+      } catch (e) { showErr(e.message); }
+      finally { $("analyzeBtn").disabled = false; $("analyzeBtn").textContent = "🧠 Geçmişimi Analiz Et & Öğren"; }
+    };
+
+    window.delLesson = async (id) => { await api(`/api/lessons/${id}`, { method: "DELETE" }); loadDashboard(false); };
+
+    async function sendChat(msg) {
+      $("sendBtn").disabled = true;
+      try {
+        const res = await api("/api/chat", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: msg, days: Number($("daysSelect").value) }),
+        });
+        $("chatInput").value = ""; renderMessages(res.messages);
+      } catch (e) { showErr(e.message); }
+      finally { $("sendBtn").disabled = false; }
+    }
+    $("chatForm").onsubmit = (e) => { e.preventDefault(); const m = $("chatInput").value.trim(); if (m) sendChat(m); };
+    window.askQuick = (q) => { $("chatInput").value = q; sendChat(q); };
+    $("clearChatBtn").onclick = async () => { await api("/api/chat", { method: "DELETE" }); renderMessages([]); };
+
+    loadDashboard(false);
+    setInterval(() => {
+      if (!document.hidden && !$("confirmModal").classList.contains("open")) loadDashboard(true);
+    }, 10000);
+  </script>
+>>>>>>> 45e21aa (Initial commit of MT5 AI Coach project with UI redesign and bug fixes)
 </body>
 </html>
