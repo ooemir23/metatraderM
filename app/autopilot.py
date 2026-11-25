@@ -44,6 +44,22 @@ class MevOAutopilot:
         self.last_market_brief: str = ""
         self.last_scan_at: str = ""
         self._scan_lock = threading.Lock()
+        self._closed_key: Any = None
+
+    def _note_closed_markets(self, mkt: Dict[str, Any]) -> None:
+        """Log why a symbol counted as closed (quote age, trade mode, broker clock), once per change."""
+        closed = [m for m in mkt.get("markets", []) if not m.get("market_open", True)]
+        clock = mkt.get("clock") or {}
+        offset = clock.get("utc_offset_hours")
+        clock_txt = f"sunucu saati UTC{offset:+g} ({clock.get('source', '?')})" if offset is not None else "sunucu saati ?"
+        parts = [f"{m['symbol']} (son fiyat {m.get('tick_age_seconds', '?')} sn önce, işlem modu {m.get('trade_mode', '?')})"
+                 for m in closed]
+        note = ", ".join(parts) + " · " + clock_txt if parts else ""
+        key = (tuple(m["symbol"] for m in closed), clock.get("source"), offset)
+        if key != self._closed_key:
+            self._closed_key = key
+            if note:
+                self.db.add_log("INFO", f"Piyasa kapalı sayıldı: {note}")
 
     def request_immediate_scan(self) -> None:
         self._wake.set()
@@ -78,7 +94,7 @@ class MevOAutopilot:
                     self.db.add_log("ERROR", f"Otopilot tarama hatası: {exc}")
             self._wake.wait(timeout=5)
 
-    def run_once(self, execute_trades: bool = False) -> Dict[str, Any]:
+    def run_once(self, execute_trades: bool = False, entry_tf: str | None = None, trend_tf: str | None = None) -> Dict[str, Any]:
         with self._scan_lock:
             cfg = self.db.get_autopilot_settings()
             symbols = [s.strip() for s in str(cfg.get("symbols", "")).split(",") if s.strip()]
@@ -89,11 +105,12 @@ class MevOAutopilot:
             if not snap.get("ok"):
                 return {"ok": False, "error": snap.get("error", "MT5 bağlantı hatası"), "opportunities": []}
 
-            entry_tf = str(cfg.get("entry_tf", "M15")).upper()
-            trend_tf = str(cfg.get("trend_tf", "H1")).upper()
+            entry_tf = str(entry_tf or cfg.get("entry_tf", "H1")).upper()
+            trend_tf = str(trend_tf or cfg.get("trend_tf", "H4")).upper()
             mkt = self.connector.fetch_market_data(symbols, entry_tf=entry_tf, trend_tf=trend_tf)
             if not mkt.get("ok"):
                 return {"ok": False, "error": mkt.get("error", "Piyasa verisi alınamadı"), "opportunities": []}
+            self._note_closed_markets(mkt)
 
             sel_set = set(symbols)
             filtered_snap = {
@@ -169,6 +186,8 @@ class MevOAutopilot:
                 "ok": True,
                 "scanned_at": self.last_scan_at,
                 "risk_mode": risk_mode,
+                "entry_tf": entry_tf,
+                "trend_tf": trend_tf,
                 "market_brief": self.last_market_brief,
                 "opportunities": opps,
                 "actions_taken": actions_taken,

@@ -101,3 +101,22 @@ def test_trade_source_labels():
     assert trade_source(202611, "MevO Manuel") == "Panel Manuel"
     assert trade_source(202611, "MevO Panel") == "Panel Manuel"
     assert trade_source(0, "") == "Orijinal MT5"
+
+
+def test_manual_scan_uses_the_chosen_timeframe(app_env, monkeypatch):
+    seen = {}
+
+    def fake_run_once(execute_trades=False, entry_tf=None, trend_tf=None):
+        seen.update(execute=execute_trades, entry=entry_tf, trend=trend_tf)
+        return {"ok": True, "opportunities": [], "entry_tf": entry_tf, "trend_tf": trend_tf}
+    monkeypatch.setattr(app_env.autopilot, "run_once", fake_run_once)
+    with TestClient(app_env.app) as c:
+        login(c, "admin", "admin-pass-1")
+        assert c.post("/api/opportunities/scan", params={"entry_tf": "H1", "trend_tf": "H4"}).status_code == 200
+        assert seen == {"execute": False, "entry": "H1", "trend": "H4"}
+        assert c.post("/api/opportunities/scan", params={"entry_tf": "X9"}).status_code == 400
+
+
+def test_default_timeframe_is_h1():
+    from app.coach_db import DEFAULT_AUTOPILOT
+    assert (DEFAULT_AUTOPILOT["entry_tf"], DEFAULT_AUTOPILOT["trend_tf"]) == ("H1", "H4")

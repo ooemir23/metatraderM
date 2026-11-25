@@ -38,8 +38,8 @@ def evaluate_open_positions(
         rsi = float(m["entry_candle"]["rsi14"]) if m and m.get("entry_candle") else 50.0
         trend_ema20 = float(m["trend_candle"]["ema20"]) if m and m.get("trend_candle") else 0.0
         trend_ema50 = float(m["trend_candle"]["ema50"]) if m and m.get("trend_candle") else 0.0
-        entry_tf = m["entry_tf"] if m else "M15"
-        trend_tf = m["trend_tf"] if m else "H1"
+        entry_tf = m["entry_tf"] if m else "H1"
+        trend_tf = m["trend_tf"] if m else "H4"
 
         move = (cur - entry) if is_buy else (entry - cur)
         r_mult = None

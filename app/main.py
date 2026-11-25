@@ -293,8 +293,8 @@ class MT5SwitchRequest(BaseModel):
 class AutopilotConfigRequest(BaseModel):
     enabled: bool
     risk_mode: str = "normal"
-    entry_tf: str = "M15"
-    trend_tf: str = "H1"
+    entry_tf: str = "H1"
+    trend_tf: str = "H4"
     lot_size: float
     max_lot: float
     max_open_positions: int
@@ -440,8 +440,8 @@ def dashboard(days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)
         open_syms = sorted({p["symbol"] for p in all_open_tagged})
         mkt_res = connector.fetch_market_data(
             open_syms,
-            entry_tf=str(cfg.get("entry_tf", "M15")),
-            trend_tf=str(cfg.get("trend_tf", "H1")),
+            entry_tf=str(cfg.get("entry_tf", "H1")),
+            trend_tf=str(cfg.get("trend_tf", "H4")),
         )
         if mkt_res.get("ok"):
             mkt_map = {m["symbol"]: m for m in mkt_res.get("markets", [])}
@@ -510,8 +510,8 @@ def coach_open_positions(_: str = Depends(verify_auth)) -> Dict[str, Any]:
     open_syms = sorted({p["symbol"] for p in open_pos})
     mkt = connector.fetch_market_data(
         open_syms,
-        entry_tf=str(cfg.get("entry_tf", "M15")),
-        trend_tf=str(cfg.get("trend_tf", "H1")),
+        entry_tf=str(cfg.get("entry_tf", "H1")),
+        trend_tf=str(cfg.get("trend_tf", "H4")),
     )
     try:
         res = analyze_open_positions_ai(open_pos, mkt.get("markets", []), snap["account"])
@@ -567,8 +567,16 @@ def chat(req: ChatRequest, _: str = Depends(verify_auth)) -> Dict[str, Any]:
 
 
 @app.post("/api/opportunities/scan")
-def scan_now(_: str = Depends(verify_auth)) -> Dict[str, Any]:
-    res = autopilot.run_once(execute_trades=False)
+def scan_now(
+    entry_tf: Optional[str] = Query(None),
+    trend_tf: Optional[str] = Query(None),
+    _: str = Depends(verify_auth),
+) -> Dict[str, Any]:
+    """Manual scan; entry_tf / trend_tf override the autopilot timeframes for this scan only."""
+    for tf in (entry_tf, trend_tf):
+        if tf is not None and tf.upper() not in VALID_TIMEFRAMES:
+            raise HTTPException(status_code=400, detail=f"Geçersiz mum: {tf}")
+    res = autopilot.run_once(execute_trades=False, entry_tf=entry_tf, trend_tf=trend_tf)
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error", "Tarama başarısız"))
     return res
@@ -666,9 +674,9 @@ def update_autopilot(req: AutopilotConfigRequest, _: str = Depends(verify_auth))
     if data.get("risk_mode") not in RISK_MODES:
         data["risk_mode"] = "normal"
     if data.get("entry_tf") not in VALID_TIMEFRAMES:
-        data["entry_tf"] = "M15"
+        data["entry_tf"] = "H1"
     if data.get("trend_tf") not in VALID_TIMEFRAMES:
-        data["trend_tf"] = "H1"
+        data["trend_tf"] = "H4"
     cfg = db.save_autopilot_settings(data)
     mode_lbl = RISK_MODES[cfg["risk_mode"]]["label"]
     state_txt = "AÇILDI" if cfg["enabled"] else "DURDURULDU"

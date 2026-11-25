@@ -13,9 +13,10 @@ işlem açar.
   işlemi, stopsuz zarar ve büyük lot hataları.
 - **MevO koç:** Geçmişinden öğrendiği dersler, sohbet ve açık pozisyonlar için canlı tavsiye (DeepSeek).
 - **Fırsat taraması:** Seçili semboller için AL/SAT/BEKLE kararı, SL/TP seviyeleri, güven skoru ve geçmişinden
-  bağımsız teknik görüş.
+  bağımsız teknik görüş. Tarama mumu düğmenin yanından seçilir (varsayılan H1; trend bir üst zaman dilimi, H1 → H4).
+  AL/SAT fırsatı varsa üst çubukta fırsat sayısı bildirimi çıkar; tıklayınca fırsatlara gider.
 - **Otopilot:** Seçilen risk moduna göre yüksek güvenli fırsatlarda otomatik işlem; günlük zarar sınırında kendini
-  kapatır.
+  kapatır. Üstteki otopilot kutusuna tıklayınca otopilot ve risk ayarlarına gidilir. Varsayılan mum H1 / H4.
 - **İşlem kaynağı rozetleri:** `MevO` (otopilotun açtığı, sarı-turuncu), `Fırsat Manuel` (fırsat kartından elle
   açılan), `Panel Manuel` (emir formundan), `Orijinal MT5` (terminalden).
 - **Hesap ve kullanıcılar:** Kenar çubuğundaki MT5 hesabı kartına tıkla:

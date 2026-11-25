@@ -165,6 +165,19 @@
     }
     .conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 currentColor; animation: pulse 2s infinite; }
     .conn.off { background: var(--red-soft); color: var(--red); }
+    .opp-bell { display: inline-flex; align-items: center; gap: 7px; background: var(--amber-soft); border-color: rgba(245, 165, 36, 0.45); color: var(--amber); }
+    .opp-bell .n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--amber); color: #1a1205; font-size: 0.74rem; font-weight: 800; display: inline-grid; place-items: center; }
+    .kpi.ap-kpi { cursor: pointer; border-radius: 0 var(--radius) var(--radius) 0; transition: background .15s; }
+    .kpi.ap-kpi:hover { background: var(--surface-2); }
+    .kpi.ap-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .kpi .ap-mode { font-size: 0.8rem; font-weight: 600; color: var(--text-2); margin-top: 1px; }
+    .ap-active-mode { font-size: 0.84rem; margin: -4px 0 12px; color: var(--text-2); }
+    .ap-active-mode b { color: var(--text); }
+    .flash { animation: flashRing 1.4s ease-out 1; }
+    @keyframes flashRing { 0% { box-shadow: 0 0 0 0 var(--accent); } 30% { box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+    .scan-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .scan-tools select { width: auto; min-height: 38px; }
+    .scan-tools .trend-hint { font-size: 0.74rem; color: var(--muted); }
     .conn.off::before { animation: none; }
     @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 192, 138, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(34, 192, 138, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 192, 138, 0); } }
 
@@ -441,6 +454,7 @@
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 00-14.9-3M4 5v4h4"/><path d="M4 13a8 8 0 0014.9 3M20 19v-4h-4"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 003.4 0"/></symbol>
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
     </defs>
   </svg>
@@ -493,6 +507,7 @@
           <div class="page-sub" id="pageSub">Emir gönderin, açık pozisyonlarınızı canlı izleyin.</div>
         </div>
         <div class="head-tools">
+          <button id="oppBell" class="opp-bell" type="button" hidden onclick="goOpportunities()" title="Fırsatlara git"><svg class="i"><use href="#i-bell"/></svg><span class="n js-opp-badge">0</span><span>fırsat</span></button>
           <span id="connPill" class="conn" role="status">Canlı · 10 sn</span>
           <label class="sr-only" for="daysSelect">Dönem</label>
           <select id="daysSelect" title="Analiz dönemi">
@@ -516,7 +531,7 @@
         <div class="kpi"><div class="k">Açık K/Z</div><strong id="topOpenPnl" class="sens">-</strong></div>
         <div class="kpi"><div class="k">Bugün</div><strong id="topTodayPnl" class="sens">-</strong></div>
         <div class="kpi" id="lossKpi"><div class="k">Günlük zarar limiti</div><strong id="lossTxt" class="sens">-</strong><div class="bar" aria-hidden="true"><i id="lossBar"></i></div></div>
-        <div class="kpi wide"><div class="k">Otopilot</div><div style="display:flex;align-items:center;gap:8px;"><strong id="topApState" class="muted">KAPALI</strong><button id="apQuickStop" class="sm amber" type="button" hidden onclick="stopAutopilot()">Durdur</button></div></div>
+        <div class="kpi wide ap-kpi" role="button" tabindex="0" title="Otopilot ve risk ayarlarına git" onclick="goAutopilot()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();goAutopilot();}"><div class="k">Otopilot</div><div style="display:flex;align-items:center;gap:8px;"><strong id="topApState" class="muted">KAPALI</strong><button id="apQuickStop" class="sm amber" type="button" hidden onclick="event.stopPropagation(); stopAutopilot()">Durdur</button></div><div id="topApMode" class="ap-mode"></div></div>
       </section>
 
       <!-- İzleme listesi -->
@@ -605,7 +620,15 @@
                   <h2 class="card-title">Canlı fırsatlar &amp; bağımsız piyasa araştırması</h2>
                   <div id="scanTime" class="muted">Henüz taranmadı</div>
                 </div>
-                <button id="scanBtn" class="primary">Fırsatları şimdi tara</button>
+                <div class="scan-tools">
+                  <label class="sr-only" for="scanTf">Tarama mumu</label>
+                  <select id="scanTf" title="Taramada kullanılacak giriş mumu">
+                    <option value="M5">M5</option><option value="M15">M15</option><option value="M30">M30</option>
+                    <option value="H1" selected>H1</option><option value="H4">H4</option><option value="D1">D1</option>
+                  </select>
+                  <span id="scanTrendHint" class="trend-hint">Trend: H4</span>
+                  <button id="scanBtn" class="primary">Fırsatları şimdi tara</button>
+                </div>
               </div>
               <div id="marketBrief" class="brief-box"></div>
               <div id="oppList" class="opp-grid">
@@ -613,8 +636,9 @@
               </div>
             </div>
 
-            <div class="card">
+            <div class="card" id="apCard">
               <div class="card-head"><h2 class="card-title">Otopilot &amp; risk modu</h2><span id="apBadge" class="badge b-WAIT">KAPALI</span></div>
+              <div class="ap-active-mode">Aktif risk modu: <b id="apModeName">-</b></div>
               <label class="switch-row" for="apEnabled">
                 <input id="apEnabled" type="checkbox" />
                 <span>Otomatik alım-satım (otopilot) aktif</span>
@@ -625,8 +649,8 @@
                 <div id="modeDesc" class="field-hint"></div>
               </div>
               <div class="field-row">
-                <div class="field"><label for="apEntryTf">Giriş mumu</label><select id="apEntryTf"><option>M1</option><option>M5</option><option selected>M15</option><option>M30</option><option>H1</option><option>H4</option></select></div>
-                <div class="field"><label for="apTrendTf">Trend mumu</label><select id="apTrendTf"><option>M5</option><option>M15</option><option>M30</option><option selected>H1</option><option>H4</option><option>D1</option></select></div>
+                <div class="field"><label for="apEntryTf">Giriş mumu</label><select id="apEntryTf"><option>M1</option><option>M5</option><option>M15</option><option>M30</option><option selected>H1</option><option>H4</option></select></div>
+                <div class="field"><label for="apTrendTf">Trend mumu</label><select id="apTrendTf"><option>M5</option><option>M15</option><option>M30</option><option>H1</option><option selected>H4</option><option>D1</option></select></div>
               </div>
               <div class="field-row">
                 <div class="field"><label for="apLot">İşlem lotu</label><input id="apLot" type="number" step="0.01" inputmode="decimal" /></div>
@@ -1017,6 +1041,8 @@
       `).join("");
       const active = riskModesList.find(m => m.key === currentRiskMode);
       $("modeDesc").textContent = active ? active.desc : "";
+      $("apModeName").textContent = active ? active.label : currentRiskMode;
+      if ($("topApMode")) $("topApMode").textContent = active ? active.label : currentRiskMode;
     }
     window.selectMode = async (modeKey) => {
       try {
@@ -1129,6 +1155,8 @@
 
       const actionable = (opps || []).filter(o => o.action === "BUY" || o.action === "SELL").length;
       setBadges(".js-opp-badge", actionable);
+      $("oppBell").hidden = actionable === 0;
+      $("oppBell").title = `${actionable} işlem fırsatı (AL/SAT) · fırsatlara git`;
 
       if (!opps || !opps.length) {
         $("oppList").innerHTML = '<div class="empty" style="grid-column:1/-1;">Henüz taranmış fırsat yok. <b>"Fırsatları şimdi tara"</b> düğmesine basın.</div>';
@@ -1190,7 +1218,8 @@
         $("topTodayPnl").textContent = `${fmt(d.today_pnl)} ${a.currency}`;
         $("topTodayPnl").className = cls(d.today_pnl);
         const modeObj = (d.risk_modes || []).find(x => x.key === ap.risk_mode);
-        $("topApState").textContent = ap.enabled ? `AKTİF · ${modeObj ? modeObj.label : ap.risk_mode}` : "KAPALI";
+        $("topApState").textContent = ap.enabled ? "AKTİF" : "KAPALI";
+        $("topApMode").textContent = modeObj ? modeObj.label : ap.risk_mode;
         $("topApState").className = ap.enabled ? "pos" : "muted";
         $("apQuickStop").hidden = !ap.enabled;
         renderLossBar(d.today_pnl, ap, a.currency);
@@ -1387,9 +1416,10 @@
     $("scanBtn").onclick = async () => {
       $("scanBtn").disabled = true; $("scanBtn").textContent = "Taranıyor...";
       try {
-        const res = await api("/api/opportunities/scan", { method: "POST" });
+        const tf = $("scanTf").value;
+        const res = await api(`/api/opportunities/scan?entry_tf=${tf}&trend_tf=${TREND_OF[tf]}`, { method: "POST" });
         renderOpportunities(res.opportunities, res.scanned_at, res.market_brief);
-        showOk(`${res.opportunities.length} sembol tarandı.`);
+        showOk(`${res.opportunities.length} sembol ${res.entry_tf}/${res.trend_tf} mumlarıyla tarandı.`);
       } catch (e) { showErr(e.message); }
       finally { $("scanBtn").disabled = false; $("scanBtn").textContent = "Fırsatları şimdi tara"; }
     };
@@ -1575,6 +1605,18 @@
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("chatForm").requestSubmit(); }
     });
     $("chatInput").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; });
+
+    /* Navigation shortcuts */
+    function flashCard(el) { if (!el) return; el.scrollIntoView({ block: "start" }); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+    window.goAutopilot = () => { switchView("opp"); setTimeout(() => flashCard($("apCard")), 60); };
+    window.goOpportunities = () => { switchView("opp"); setTimeout(() => flashCard($("oppList").closest(".card")), 60); };
+
+    /* Manual scan timeframe (trend = next higher timeframe), remembered per browser */
+    const TREND_OF = { M5: "H1", M15: "H4", M30: "H4", H1: "H4", H4: "D1", D1: "D1" };
+    try { const t = localStorage.getItem("mevo_scan_tf"); if (t && TREND_OF[t]) $("scanTf").value = t; } catch (_) {}
+    const syncScanHint = () => { $("scanTrendHint").textContent = `Trend: ${TREND_OF[$("scanTf").value]}`; };
+    $("scanTf").onchange = () => { syncScanHint(); try { localStorage.setItem("mevo_scan_tf", $("scanTf").value); } catch (_) {} };
+    syncScanHint();
 
     /* Account, password and users */
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

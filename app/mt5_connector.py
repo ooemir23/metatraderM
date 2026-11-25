@@ -35,24 +35,31 @@ def _ensure_ready(login_id=0, password="", server=""):
         return None, f"MT5 account_info unavailable: {mt5.last_error()}"
     return info, None
 
-def _server_now(configured_offset=None):
+def _server_clock(configured_offset=None):
     # MT5 tick/bar times are broker server clock. The offset is NOT a fixed UTC+3: most brokers run
     # UTC+2 in winter and UTC+3 in summer. A wrong offset makes every symbol look ~1 h stale ("market
-    # closed"), even 24/7 crypto. Use the configured offset (MT5_TICK_CLOCK_OFFSET_SECONDS, same as
-    # MT5Client) or derive it from the freshest Market Watch quote, rounded to a whole hour.
+    # closed"), even 24/7 crypto. Use the configured offset (MT5_TICK_CLOCK_OFFSET_SECONDS) or vote:
+    # every Market Watch quote from the last 5 minutes proposes a whole-hour offset, the majority wins
+    # (one symbol with a wrong/future timestamp can no longer decide it).
     utc = time.time()
     if configured_offset is not None:
-        return int(utc + int(configured_offset))
-    latest = 0
+        return {"now": int(utc + int(configured_offset)), "offset": int(configured_offset), "source": "configured", "votes": 0}
+    votes = {}
     for s in (mt5.symbols_get() or ()):
-        if getattr(s, "visible", False):
-            latest = max(latest, int(getattr(s, "time", 0) or 0))
-    if latest:
-        offset = round((latest - utc) / 3600.0) * 3600
-        # Trust it only when that quote is current (within 5 min of a whole-hour offset).
-        if abs(offset) <= 14 * 3600 and abs((latest - utc) - offset) < 300:
-            return int(utc + offset)
-    return int(utc + 3 * 3600)
+        t = int(getattr(s, "time", 0) or 0)
+        if not getattr(s, "visible", False) or t <= 0:
+            continue
+        offset = int(round((t - utc) / 3600.0)) * 3600
+        lag = (t - utc) - offset           # how old the quote is under that offset
+        if abs(offset) <= 14 * 3600 and -60 <= lag < 300:
+            votes[offset] = votes.get(offset, 0) + 1
+    if votes:
+        offset = max(votes, key=lambda k: (votes[k], -abs(k - 3 * 3600)))
+        return {"now": int(utc + offset), "offset": offset, "source": "detected", "votes": votes[offset]}
+    return {"now": int(utc + 3 * 3600), "offset": 3 * 3600, "source": "fallback", "votes": 0}
+
+def _server_now(configured_offset=None):
+    return _server_clock(configured_offset)["now"]
 
 def fetch_mt5_snapshot(days=90, login_id=0, password="", server="", clock_offset=None):
     info, err = _ensure_ready(login_id, password, server)
@@ -209,7 +216,7 @@ def _candle(rates, tf, digits):
         "low20": round(min(float(x["low"]) for x in rates[-20:]), digits),
     }
 
-def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, password="", server="", clock_offset=None):
+def fetch_market_data(symbols, entry_tf="H1", trend_tf="H4", login_id=0, password="", server="", clock_offset=None):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
@@ -218,11 +225,12 @@ def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, passwo
         "M30": mt5.TIMEFRAME_M30, "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4,
         "D1": mt5.TIMEFRAME_D1,
     }
-    e_key = str(entry_tf or "M15").upper()
-    t_key = str(trend_tf or "H1").upper()
+    e_key = str(entry_tf or "H1").upper()
+    t_key = str(trend_tf or "H4").upper()
     e_code = tf_map.get(e_key, mt5.TIMEFRAME_M15)
     t_code = tf_map.get(t_key, mt5.TIMEFRAME_H1)
-    broker_now = _server_now(clock_offset)
+    clock = _server_clock(clock_offset)
+    broker_now = clock["now"]
     # Tradeable = FULL, LONGONLY or SHORTONLY (DISABLED/CLOSEONLY are not); BTCUSD etc. trade 24/7.
     open_modes = {int(mt5.SYMBOL_TRADE_MODE_FULL), int(mt5.SYMBOL_TRADE_MODE_LONGONLY),
                   int(mt5.SYMBOL_TRADE_MODE_SHORTONLY)}
@@ -260,6 +268,8 @@ def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, passwo
         out.append({
             "symbol": sym,
             "market_open": bool(market_open),
+            "tick_age_seconds": int(tick_age),
+            "trade_mode": int(sinfo.trade_mode),
             "entry_tf": e_key,
             "trend_tf": t_key,
             "digits": digits,
@@ -277,7 +287,8 @@ def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, passwo
             "entry_candle": entry_c,
             "trend_candle": trend_c,
         })
-    return json.dumps({"ok": True, "markets": out}, allow_nan=False)
+    return json.dumps({"ok": True, "markets": out, "clock": {"utc_offset_hours": clock["offset"] / 3600.0,
+                       "source": clock["source"], "votes": clock["votes"]}}, allow_nan=False)
 
 def switch_account(login_id, password, server):
     # Log the terminal into another MT5 account and verify it (mt5.login, then account_info).
@@ -537,7 +548,7 @@ class MT5Connector:
             f"fetch_mt5_snapshot({int(days)}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
         )
 
-    def fetch_market_data(self, symbols: List[str], entry_tf: str = "M15", trend_tf: str = "H1") -> Dict[str, Any]:
+    def fetch_market_data(self, symbols: List[str], entry_tf: str = "H1", trend_tf: str = "H4") -> Dict[str, Any]:
         return self._run_remote(
             f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
         )

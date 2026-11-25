@@ -15,7 +15,9 @@ MevO, bir MT5 hesabının web paneli ve DeepSeek destekli işlem asistanıdır (
    - Tüm geçmişte hesaplanır (`HISTORY_BARS = 500`), yalnız kapanmış mumla (`copy_rates_from_pos(..., 1, ...)`).
 4. **Mumlar Bid fiyatıdır, saatler broker sunucu saatidir.**
 5. **Broker saati sabit değildir** (kış UTC+2, yaz UTC+3). `MT5_TICK_CLOCK_OFFSET_SECONDS` ayarlıysa o, değilse
-   canlı fiyatlardan bulunur (`_server_now`). Sabit bir saat farkı yazma.
+   canlı fiyatlardan bulunur (`_server_clock`: son 5 dakikadaki her Market Watch fiyatı tam saatlik bir fark önerir,
+   çoğunluk kazanır). Sabit bir saat farkı yazma. Bir sembol kapalı sayılınca otopilot loguna sebebi yazılır
+   (fiyat yaşı, işlem modu, saat kaynağı).
 6. **Emirler:** Alış Ask'tan açılır, Bid'den kapanır; lot `volume_min/max/step` ile hizalanır. Piyasanın açık
    olup olmadığına broker karar verir; `market_open` = işlem modu FULL/LONGONLY/SHORTONLY ve tick 10 dakikadan
    yeni. Kripto 7/24 açıktır.
@@ -38,6 +40,8 @@ MevO, bir MT5 hesabının web paneli ve DeepSeek destekli işlem asistanıdır (
 - `app/ai_coach.py`: DeepSeek çağrıları. Fırsatlarda SL/TP yönle doğrulanır (BUY: sl < ask < tp, SELL:
   tp < bid < sl), uymazsa ya da piyasa kapalıysa BEKLE. Spread sembolün kendi tipik spread'i
   (`spread_vs_typical`) ve ATR oranıyla (`spread_atr_pct`) değerlendirilir, semboller arası puan karşılaştırılmaz.
+- Varsayılan mum H1 (giriş) / H4 (trend). Elle taramada mum `/api/opportunities/scan?entry_tf=&trend_tf=` ile
+  seçilir, otopilot ayarını değiştirmez.
 - `app/autopilot.py`: risk moduna göre tarar; güven ≥ mod eşiği, sembolde açık MevO pozisyonu yok ve pozisyon
   sınırı dolmamışsa emir açar (magic `202611`, yorum `MevO Auto`). Günlük zarar (tüm hesap) sınıra gelince
   otopilotu kapatır.

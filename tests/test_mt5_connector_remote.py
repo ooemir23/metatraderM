@@ -131,3 +131,15 @@ def test_server_clock_falls_back_when_no_fresh_quote():
     now = time.time()
     ns = remote(fake_mt5([], tick_time=0, visible_times=[int(now + 2 * 3600) - 20000]))
     assert abs(ns['_server_now']() - (now + 3 * 3600)) < 5
+
+
+def test_one_bad_timestamp_cannot_decide_the_server_clock():
+    now = time.time()
+    real = int(now + 2 * 3600)                     # broker UTC+2, quotes a few seconds old
+    bogus = int(now + 3 * 3600) - 10               # one symbol with a wrong (+3 h) timestamp, now the newest
+    mt5 = fake_mt5(bars(600), tick_time=real - 5, trade_mode=4,
+                   visible_times=[real - 3, real - 8, real - 20, bogus])
+    res = json.loads(remote(mt5)['fetch_market_data'](['BTCUSD']))
+    assert res['clock'] == {'utc_offset_hours': 2.0, 'source': 'detected', 'votes': 3}
+    m = res['markets'][0]
+    assert m['market_open'] is True and 0 <= m['tick_age_seconds'] < 60
