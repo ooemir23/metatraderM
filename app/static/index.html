@@ -564,7 +564,7 @@
               <div id="posPanelClosed" role="tabpanel" style="display:none;">
                 <div class="table-wrap" style="max-height:none;">
                   <table>
-                    <thead><tr><th>Kaynak</th><th>Kapanış (TR)</th><th>Sembol</th><th>Yön</th><th>Lot</th><th>Açılış → Kapanış</th><th>Çıkış</th><th>Net K/Z</th></tr></thead>
+                    <thead><tr><th>Kaynak</th><th>Kapanış (TR)</th><th>Sembol</th><th>Yön</th><th>Lot</th><th>Açılış → Kapanış</th><th>Çıkış</th><th data-pnl>Net K/Z</th></tr></thead>
                     <tbody id="closedBody"></tbody>
                   </table>
                 </div>
@@ -652,13 +652,13 @@
               <div class="card">
                 <h2 class="card-title" style="margin-bottom:12px;">Sembol bazlı performans</h2>
                 <div class="table-wrap" style="max-height:240px;">
-                  <table><thead><tr><th>Sembol</th><th>İşlem</th><th>Kazanma %</th><th>Net K/Z</th></tr></thead><tbody id="symbolBody"></tbody></table>
+                  <table><thead><tr><th>Sembol</th><th>İşlem</th><th>Kazanma %</th><th data-pnl>Net K/Z</th></tr></thead><tbody id="symbolBody"></tbody></table>
                 </div>
               </div>
               <div class="card">
                 <h2 class="card-title" style="margin-bottom:12px;">Saatlik performans (TR saati)</h2>
                 <div class="table-wrap" style="max-height:240px;">
-                  <table><thead><tr><th>Saat (TR)</th><th>İşlem</th><th>Kazanma %</th><th>Net K/Z</th></tr></thead><tbody id="hourBody"></tbody></table>
+                  <table><thead><tr><th>Saat (TR)</th><th>İşlem</th><th>Kazanma %</th><th data-pnl>Net K/Z</th></tr></thead><tbody id="hourBody"></tbody></table>
                 </div>
               </div>
             </div>
@@ -995,7 +995,7 @@
                 ${outTag}
                 <span class="pos-prices">#${it.ticket} · Giriş: <b>${it.price_open}</b> → Güncel: <b>${it.price_current}</b> · SL: <b>${it.sl || 'YOK'}</b> · TP: <b>${it.tp || 'YOK'}</b> · ${it.age_min}dk</span>
               </div>
-              <div class="pos-pnl ${cls(it.net_profit)}">${fmt(it.net_profit)} USD<span class="muted" style="font-size:0.78rem;font-weight:500;">${rTxt}</span></div>
+              <div class="pos-pnl ${cls(it.net_profit)}">${fmt(it.net_profit)} ${curCode()}<span class="muted" style="font-size:0.78rem;font-weight:500;">${rTxt}</span></div>
             </div>
             <div class="pos-coach-bar">
               <div class="pos-advice-txt">
@@ -1019,6 +1019,7 @@
     window.renderClosedTable = () => {
       if (!cachedDashboard) return;
       const showAll = $("showAllClosedChk").checked;
+      updatePnlHeaders();
       let list = showAll ? (cachedDashboard.all_closed_trades || []) : (cachedDashboard.analysis.recent_trades || []);
       list = filterSortClosed(list);
       window._closedShown = list;
@@ -1033,7 +1034,7 @@
           <td>${t.volume}</td>
           <td class="muted">${t.open_price} → ${t.close_price}</td>
           <td>${exitBadge(t)}</td>
-          <td class="${cls(t.net_pnl)}"><b>${fmt(t.net_pnl)}</b></td>
+          <td class="${cls(t.net_pnl)}"><b>${fmt(t.net_pnl)} ${curCode()}</b></td>
         </tr>
       `).join("") || '<tr><td colspan="8" class="muted">Seçili dönemde kapalı pozisyon yok.</td></tr>';
     };
@@ -1362,6 +1363,8 @@
     $("clearChatBtn").onclick = async () => { await api("/api/chat", { method: "DELETE" }); renderMessages([]); };
 
     /* ---- Yardımcılar: doğrulama, sıralama, toplu işlemler ---- */
+    function curCode() { return (cachedDashboard && cachedDashboard.account && cachedDashboard.account.currency) || "USD"; }
+    function updatePnlHeaders() { document.querySelectorAll("th[data-pnl]").forEach(th => { th.textContent = `Net K/Z (${curCode()})`; }); }
     function setHtml(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
     function validateOrder(side, lot, sl, tp) {
       if (!Number.isFinite(lot) || lot <= 0) return "Lot 0'dan büyük olmalı.";
@@ -1395,7 +1398,7 @@
       const rows = window._closedShown || [];
       if (!rows.length) { showErr("Dışa aktarılacak kapalı pozisyon yok."); return; }
       const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const head = ["Kaynak", "Kapanış (TR)", "Sembol", "Yön", "Lot", "Açılış", "Kapanış", "Çıkış", "Net K/Z"];
+      const head = ["Kaynak", "Kapanış (TR)", "Sembol", "Yön", "Lot", "Açılış", "Kapanış", "Çıkış", `Net K/Z (${curCode()})`];
       const lines = rows.map(t => [t.source || "Orijinal MT5", t.close_time, t.symbol, t.direction, t.volume, t.open_price, t.close_price, t.tp_hit ? "TP" : t.sl_hit ? "SL" : "Manuel", t.net_pnl].map(q).join(","));
       const blob = new Blob(["﻿" + [head.map(q).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
       const a = document.createElement("a");
@@ -1413,7 +1416,7 @@
       const eq = cachedDashboard && cachedDashboard.account ? Number(cachedDashboard.account.equity) : 0;
       const pct = eq > 0 ? ` (özsermayenin %${(pnl / eq * 100).toFixed(2)}'si)` : "";
       el.innerHTML = `<span>Açık: <b>${items.length}</b></span><span>Toplam lot: <b>${lots.toFixed(2)}</b></span>`
-        + `<span class="sens">Anlık K/Z: <b class="${cls(pnl)}">${fmt(pnl)}</b>${pct}</span>`
+        + `<span class="sens">Anlık K/Z: <b class="${cls(pnl)}">${fmt(pnl)} ${curCode()}</b>${pct}</span>`
         + (noSl ? `<span class="warn">Stopsuz pozisyon: <b>${noSl}</b></span>` : `<span class="pos">Tümünde SL var</span>`);
     }
     function renderLossBar(todayPnl, ap, cur) {
