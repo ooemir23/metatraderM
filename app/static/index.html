@@ -293,6 +293,14 @@
     .pos-item.sev-danger { border-left-color: var(--red); }
     .pos-item.sev-warn { border-left-color: var(--amber); }
     .pos-item.sev-ok { border-left-color: var(--green); }
+    .pos-item.needs-action { box-shadow: 0 0 0 1px var(--amber) inset; }
+    .pos-item.needs-action.sev-danger { box-shadow: 0 0 0 1px var(--red) inset; }
+    .pos-item.ring { animation: actRing 1s ease-out 3; }
+    @keyframes actRing { 0% { box-shadow: 0 0 0 0 rgba(245, 165, 36, 0.55); } 100% { box-shadow: 0 0 0 10px rgba(245, 165, 36, 0); } }
+    .act-flag { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--amber); color: #1a1205; margin-right: 4px; }
+    .sev-danger .act-flag { background: var(--red); color: #fff; }
+    .act-flag .i { width: 12px; height: 12px; }
+    @media (prefers-reduced-motion: reduce) { .pos-item.ring { animation: none; } }
     .pos-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .pos-ident { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; flex: 1; }
     .pos-prices { color: var(--muted); font-size: 0.8rem; flex-basis: 100%; }
@@ -577,7 +585,7 @@
                   <select id="openSort" onchange="renderOpenAndCoach(cachedDashboard && cachedDashboard.position_coaching)"><option value="pnl_asc">Zarar önce</option><option value="pnl_desc">Kâr önce</option><option value="age">En yeni</option><option value="symbol">Sembol</option></select>
                   <button type="button" class="sm amber" onclick="closeMany('profit')">Kârdakileri kapat</button>
                   <button type="button" class="sm sell" onclick="closeMany('all')">Tümünü kapat</button>
-                  <button id="aiPosCoachBtn" class="primary sm">MevO AI ile yorumla</button>
+                  <button id="soundBtn" class="sm" type="button" onclick="toggleSound()" aria-pressed="true" title="Düzenleme gereken pozisyonda sesli uyarı"><svg class="i"><use href="#i-bell"/></svg> <span id="soundTxt">Ses açık</span></button>
                 </div>
                 <div id="posToolsClosed" class="tools" style="display:none;">
                   <label class="sr-only" for="closedSort">Sırala</label>
@@ -593,7 +601,6 @@
                 <div class="muted" style="margin-bottom:10px;">ATR, EMA, RSI ve R:R durumuna göre canlı izlenir.</div>
                 <div id="riskSummary" class="risk-summary"></div>
                 <div id="portfolioWarnings"></div>
-                <div id="aiPosOverall" class="brief-box"></div>
                 <div id="openPositionsList" class="pos-list">
                   <div class="empty">Şu an açık pozisyonunuz bulunmuyor.</div>
                 </div>
@@ -1064,12 +1071,6 @@
       const warns = (pc && pc.portfolio_warnings) || [];
       $("portfolioWarnings").innerHTML = warns.map(w => `<div class="warn-strip">⚠️ ${w}</div>`).join("");
 
-      const aiBox = $("aiPosOverall");
-      if (pc && pc.ai_overall) {
-        aiBox.innerHTML = `<strong>MevO AI Portföy Yorumu (${pc.ai_updated_at || ''}):</strong> ${pc.ai_overall}`;
-        aiBox.style.display = "block";
-      } else { aiBox.style.display = "none"; }
-
       const items = sortOpen((pc && pc.items) || []);
       renderRiskSummary(items);
       $("openCount").textContent = items.length;
@@ -1090,11 +1091,9 @@
           quickBtn = `<button class="sm amber" onclick="partialClosePos(${it.ticket},'${it.symbol}',${Math.max(0.01, halfVol)})">${it.quick_label}</button>`;
         }
 
-        const ai = it.ai_advice;
-        const aiLine = ai ? `<div class="ind-box" style="margin-top:6px;"><b>MevO AI (${ai.action || 'YORUM'}):</b> ${ai.comment || ''} ${(ai.recommended_sl > 0 && ai.recommended_sl !== it.sl) ? `<button class="sm primary" style="margin-left:8px;" onclick="quickModifySLTP(${it.ticket},'${it.symbol}',${ai.recommended_sl},${ai.recommended_tp || it.tp || 0})">SL -> ${ai.recommended_sl}</button>` : ''}</div>` : "";
-
+        const act = needsAction(it);
         return `
-          <div class="pos-item sev-${it.severity}">
+          <div class="pos-item sev-${it.severity} ${act ? "needs-action" : ""}" data-ticket="${it.ticket}">
             <div class="pos-top">
               <div class="pos-ident">
                 ${srcBadge(it.source)}
@@ -1107,6 +1106,7 @@
             </div>
             <div class="pos-coach-bar">
               <div class="pos-advice-txt">
+                ${act ? '<span class="act-flag" title="Bu pozisyonda düzenleme önerisi var"><svg class="i"><use href="#i-bell"/></svg> Düzenle</span>' : ""}
                 <span class="badge b-${it.severity}">${it.status}</span>
                 <span style="margin-left:4px;">${it.headline}</span>
                 ${it.detail ? `<span class="muted"> — ${it.detail}</span>` : ""}
@@ -1118,10 +1118,10 @@
                 <button class="sm sell" onclick="closePos(${it.ticket},'${it.symbol}',${it.volume})">Kapat</button>
               </div>
             </div>
-            ${aiLine}
           </div>
         `;
       }).join(""));
+      alertPositions(items);
     }
 
     window.renderClosedTable = () => {
@@ -1403,16 +1403,6 @@
       } catch (e) { showErr(e.message); }
     };
 
-    $("aiPosCoachBtn").onclick = async () => {
-      $("aiPosCoachBtn").disabled = true; $("aiPosCoachBtn").textContent = "Yorumlanıyor...";
-      try {
-        await api("/api/positions/coach", { method: "POST" });
-        await loadDashboard(false);
-        showOk("Açık pozisyonlar yorumlandı.");
-      } catch (e) { showErr(e.message); }
-      finally { $("aiPosCoachBtn").disabled = false; $("aiPosCoachBtn").textContent = "MevO AI ile yorumla"; }
-    };
-
     $("scanBtn").onclick = async () => {
       $("scanBtn").disabled = true; $("scanBtn").textContent = "Taranıyor...";
       try {
@@ -1605,6 +1595,53 @@
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("chatForm").requestSubmit(); }
     });
     $("chatInput").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; });
+
+    /* Positions that need action: highlight + sound, once per position and state */
+    // Action = the coach suggests a change (set SL, move to breakeven, lock profit, reduce, close) or warns.
+    const needsAction = (it) => Boolean(it.quick_action) || it.severity === "danger" || it.severity === "warn";
+    let soundOn = true, audioCtx = null;
+    try { soundOn = localStorage.getItem("mevo_sound") !== "off"; } catch (_) {}
+    const alerted = new Set((() => { try { return JSON.parse(sessionStorage.getItem("mevo_alerted") || "[]"); } catch (_) { return []; } })());
+    function audio() {
+      if (!audioCtx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; audioCtx = new C(); }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    // Browsers only allow sound after a user gesture: unlock on the first click / key press.
+    ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => { if (soundOn) audio(); }, { once: true, capture: true }));
+    function beep(urgent) {
+      const ctx = audio(); if (!ctx || ctx.state !== "running") return;
+      const notes = urgent ? [880, 660, 880] : [660, 990];
+      notes.forEach((f, i) => {
+        const t = ctx.currentTime + i * 0.18, o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.17);
+      });
+    }
+    function alertPositions(items) {
+      const fresh = items.filter(it => needsAction(it) && !alerted.has(`${it.ticket}|${it.status}`));
+      if (!fresh.length) return;
+      fresh.forEach(it => {
+        alerted.add(`${it.ticket}|${it.status}`);
+        const el = document.querySelector(`.pos-item[data-ticket="${it.ticket}"]`);
+        if (el) { el.classList.remove("ring"); void el.offsetWidth; el.classList.add("ring"); }
+      });
+      try { sessionStorage.setItem("mevo_alerted", JSON.stringify([...alerted].slice(-200))); } catch (_) {}
+      if (soundOn) beep(fresh.some(it => it.severity === "danger"));
+    }
+    function syncSoundBtn() {
+      $("soundTxt").textContent = soundOn ? "Ses açık" : "Ses kapalı";
+      $("soundBtn").setAttribute("aria-pressed", String(soundOn));
+      $("soundBtn").style.opacity = soundOn ? "1" : "0.6";
+    }
+    window.toggleSound = () => {
+      soundOn = !soundOn;
+      try { localStorage.setItem("mevo_sound", soundOn ? "on" : "off"); } catch (_) {}
+      syncSoundBtn();
+      if (soundOn) { audio(); setTimeout(() => beep(false), 50); }   // short test tone
+    };
+    syncSoundBtn();
 
     /* Navigation shortcuts */
     function flashCard(el) { if (!el) return; el.scrollIntoView({ block: "start" }); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }

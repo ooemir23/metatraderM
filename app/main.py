@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
-from app.ai_coach import analyze_open_positions_ai, chat_with_coach, run_learning_analysis
+from app.ai_coach import chat_with_coach, run_learning_analysis
 from app.analyzer import analyze_snapshot, trade_source
 from app.autopilot import MevOAutopilot, compute_today_pnl, now_tr_str
 from app.coach_db import RISK_MODES, VALID_TIMEFRAMES, CoachDB
@@ -24,7 +24,6 @@ from app.position_coach import evaluate_open_positions
 connector = MT5Connector()
 db = CoachDB()
 autopilot = MevOAutopilot(connector, db)
-last_ai_pos_coach: Dict[str, Any] = {"overall_advice": "", "by_ticket": {}, "updated_at": ""}
 
 
 @asynccontextmanager
@@ -451,12 +450,6 @@ def dashboard(days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)
         mkt_map,
         broker_now_ts=int(snap.get("broker_now_ts") or 0),
     )
-    # Merge cached AI commentary per open ticket if available
-    ai_by_ticket = last_ai_pos_coach.get("by_ticket", {})
-    for item in pos_coaching["items"]:
-        ai_note = ai_by_ticket.get(int(item["ticket"]))
-        if ai_note:
-            item["ai_advice"] = ai_note
 
     # Closed trade analytics filtered to active selected symbols, PLUS full closed list for optional inspection
     filtered_snap = {
@@ -479,11 +472,7 @@ def dashboard(days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)
         "timeframes": VALID_TIMEFRAMES,
         "today_pnl": compute_today_pnl(snap),
         "open_positions": all_open_tagged,
-        "position_coaching": {
-            **pos_coaching,
-            "ai_overall": last_ai_pos_coach.get("overall_advice", ""),
-            "ai_updated_at": last_ai_pos_coach.get("updated_at", ""),
-        },
+        "position_coaching": pos_coaching,
         "analysis": analysis,
         "all_closed_trades": full_analysis["recent_trades"][:100],
         "all_closed_total": full_analysis["summary"]["total_trades"],
@@ -496,35 +485,6 @@ def dashboard(days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)
         "last_scan_at": autopilot.last_scan_at,
         "logs": db.list_logs(25),
     }
-
-
-@app.post("/api/positions/coach")
-def coach_open_positions(_: str = Depends(verify_auth)) -> Dict[str, Any]:
-    snap = connector.fetch_snapshot(days=14)
-    if not snap.get("ok"):
-        raise HTTPException(status_code=503, detail=snap.get("error", "MT5 bağlantısı kurulamadı"))
-    open_pos = snap.get("open_positions", [])
-    if not open_pos:
-        return {"overall_advice": "Şu an açık pozisyonunuz bulunmuyor.", "position_advice": [], "updated_at": now_tr_str()}
-    cfg = db.get_autopilot_settings()
-    open_syms = sorted({p["symbol"] for p in open_pos})
-    mkt = connector.fetch_market_data(
-        open_syms,
-        entry_tf=str(cfg.get("entry_tf", "H1")),
-        trend_tf=str(cfg.get("trend_tf", "H4")),
-    )
-    try:
-        res = analyze_open_positions_ai(open_pos, mkt.get("markets", []), snap["account"])
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"AI pozisyon analizi hatası: {exc}")
-
-    ts = now_tr_str()
-    last_ai_pos_coach["overall_advice"] = res.get("overall_advice", "")
-    last_ai_pos_coach["by_ticket"] = {
-        int(x["ticket"]): x for x in res.get("position_advice", []) if str(x.get("ticket", "")).isdigit() or isinstance(x.get("ticket"), int)
-    }
-    last_ai_pos_coach["updated_at"] = ts
-    return {**res, "updated_at": ts}
 
 
 @app.post("/api/analyze")
@@ -636,7 +596,6 @@ def close_trade(
         db.add_log("TRADE", f"KISMİ KAPATILDI: #{ticket} ({res['closed_volume']} lot kapatıldı, kalan: {res['remaining_volume']}, P/L: {res.get('profit', 0):.2f}) · {user}")
     else:
         db.add_log("TRADE", f"POZİSYON KAPATILDI: #{ticket} ({res['closed_volume']} lot, P/L: {res.get('profit', 0):.2f}) · {user}")
-    last_ai_pos_coach.get("by_ticket", {}).pop(int(ticket), None)
     return res
 
 
@@ -811,7 +770,6 @@ def mt5_switch_account(req: MT5SwitchRequest, admin: str = Depends(require_admin
         if was_on:
             db.save_autopilot_settings({"enabled": False})
         autopilot.last_opportunities, autopilot.last_market_brief = [], ""
-        last_ai_pos_coach.update({"overall_advice": "", "by_ticket": {}, "updated_at": ""})
     acc = res["account"]
     kind = {0: "Demo", 1: "Yarışma", 2: "Gerçek"}.get(acc.get("trade_mode"), "")
     db.add_log("WARN" if was_on else "INFO",

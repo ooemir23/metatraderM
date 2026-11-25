@@ -11,7 +11,11 @@ işlem açar.
 - **Yeni emir:** Sembol, yön, lot, SL ve TP ile piyasa emri; gönderilmeden önce onay istenir.
 - **İşlem analizi:** Kazanma oranı, net sonuç, profit factor, en büyük düşüş; sembol ve saat kırılımları; intikam
   işlemi, stopsuz zarar ve büyük lot hataları.
-- **MevO koç:** Geçmişinden öğrendiği dersler, sohbet ve açık pozisyonlar için canlı tavsiye (DeepSeek).
+- **MevO koç:** Geçmişinden öğrendiği dersler ve sohbet (DeepSeek).
+- **Pozisyon uyarıları:** Açık pozisyonlar ATR, EMA, RSI ve R:R'ye göre kuralla izlenir. Bir pozisyon düzenleme
+  gerektirince (SL koy, başabaşa çek, kâr kilitle, küçült, trend ters döndü, momentum zayıf) kart çerçevelenir,
+  "Düzenle" etiketi çıkar ve bir kez ses çalar. Ses, pozisyon araçlarındaki "Ses açık/kapalı" düğmesiyle kapatılır
+  (tarayıcı, sayfaya ilk tıklamadan önce ses çalmaya izin vermez).
 - **Fırsat taraması:** Seçili semboller için AL/SAT/BEKLE kararı, SL/TP seviyeleri, güven skoru ve geçmişinden
   bağımsız teknik görüş. Tarama mumu düğmenin yanından seçilir (varsayılan H1; trend bir üst zaman dilimi, H1 → H4).
   AL/SAT fırsatı varsa üst çubukta fırsat sayısı bildirimi çıkar; tıklayınca fırsatlara gider.
@@ -63,8 +67,8 @@ Değerler moddan sonra panelde ayrıca değiştirilebilir.
 | `app/static/index.html` | Panel arayüzü |
 | `app/mt5_connector.py` | MT5 köprüsü: geçmiş, canlı piyasa verisi, emir, SL/TP |
 | `app/analyzer.py` | Kapalı işlem istatistikleri ve hata analizi |
-| `app/ai_coach.py` | DeepSeek: öğrenme, sohbet, fırsat taraması, pozisyon tavsiyesi |
-| `app/position_coach.py` | Açık pozisyonlar için kural tabanlı değerlendirme |
+| `app/ai_coach.py` | DeepSeek: öğrenme, sohbet, fırsat taraması |
+| `app/position_coach.py` | Açık pozisyonlar için kural tabanlı değerlendirme ve düzenleme önerileri |
 | `app/autopilot.py` | Otopilot döngüsü |
 | `app/coach_db.py` | SQLite: ayarlar, risk modları, dersler, mesajlar, loglar |
 

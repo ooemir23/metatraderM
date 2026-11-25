@@ -37,6 +37,9 @@ MevO, bir MT5 hesabının web paneli ve DeepSeek destekli işlem asistanıdır (
 - `app/static/index.html`: tüm arayüz (tek dosya, çerçevesiz JS). Tutarlar hesabın para birimiyle gösterilir.
 - `app/mt5_connector.py`: `REMOTE_SCRIPT` MT5 tarafında (rpyc) çalışır; `app.*` modüllerini içe aktaramaz ve
   içinde `"""` kullanılamaz (yorum için `#`). `MT5Connector` her çağrıda yeni bağlantı açar.
+- `app/position_coach.py`: açık pozisyon kuralları (`status`, `severity`, `quick_action`). Arayüz `quick_action`
+  varsa ya da `severity` warn/danger ise kartı "Düzenle" ile işaretler ve pozisyon+durum başına bir kez ses çalar
+  (`alertPositions`, oturum içinde `sessionStorage`). Açık pozisyonlar için yapay zekâ yorumu yoktur.
 - `app/ai_coach.py`: DeepSeek çağrıları. Fırsatlarda SL/TP yönle doğrulanır (BUY: sl < ask < tp, SELL:
   tp < bid < sl), uymazsa ya da piyasa kapalıysa BEKLE. Spread sembolün kendi tipik spread'i
   (`spread_vs_typical`) ve ATR oranıyla (`spread_atr_pct`) değerlendirilir, semboller arası puan karşılaştırılmaz.
