@@ -8,17 +8,21 @@ services:
     labels:
       traefik.enable: "true"
       traefik.docker.network: dokploy-network
-      traefik.http.services.mt5-mt5platform-jtahyh-6-web.loadbalancer.server.port: "8000"
-      traefik.http.routers.mt5-trade-https.rule: Host(`trade.46.225.94.54.sslip.io`)
-      traefik.http.routers.mt5-trade-https.entrypoints: websecure
-      traefik.http.routers.mt5-trade-https.service: mt5-mt5platform-jtahyh-6-web
-      traefik.http.routers.mt5-trade-https.tls.certresolver: letsencrypt
-      traefik.http.routers.mt5-trade-http.rule: Host(`trade.46.225.94.54.sslip.io`)
-      traefik.http.routers.mt5-trade-http.entrypoints: web
-      traefik.http.routers.mt5-trade-http.service: mt5-mt5platform-jtahyh-6-web
-      traefik.http.routers.mt5-trade-http.middlewares: mt5-trade-redirect
-      traefik.http.middlewares.mt5-trade-redirect.redirectscheme.scheme: https
-      traefik.http.middlewares.mt5-trade-redirect.redirectscheme.permanent: "true"
+      # Own router/service names + high priority: an older container left running with the previous labels
+      # (same Host rule) would otherwise be merged into the same load balancer and get half of the traffic.
+      traefik.http.services.mevo-web.loadbalancer.server.port: "8000"
+      traefik.http.routers.mevo-https.rule: Host(`trade.46.225.94.54.sslip.io`)
+      traefik.http.routers.mevo-https.entrypoints: websecure
+      traefik.http.routers.mevo-https.service: mevo-web
+      traefik.http.routers.mevo-https.tls.certresolver: letsencrypt
+      traefik.http.routers.mevo-https.priority: "1000"
+      traefik.http.routers.mevo-http.rule: Host(`trade.46.225.94.54.sslip.io`)
+      traefik.http.routers.mevo-http.entrypoints: web
+      traefik.http.routers.mevo-http.service: mevo-web
+      traefik.http.routers.mevo-http.middlewares: mevo-redirect
+      traefik.http.routers.mevo-http.priority: "1000"
+      traefik.http.middlewares.mevo-redirect.redirectscheme.scheme: https
+      traefik.http.middlewares.mevo-redirect.redirectscheme.permanent: "true"
     networks: [default, dokploy-network]
 networks:
   dokploy-network:
