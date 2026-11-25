@@ -51,14 +51,19 @@ def _bootstrap_users() -> None:
     """First start: the DASHBOARD_USER / DASHBOARD_PASSWORD account becomes the first admin.
     DASHBOARD_RESET_PASSWORD=1 resets that account's password back to the env value (recovery)."""
     env_user = os.environ.get("DASHBOARD_USER", "admin").strip() or "admin"
-    env_pass = os.environ.get("DASHBOARD_PASSWORD", "")
+    env_pass = os.environ.get("DASHBOARD_PASSWORD", "").strip()   # copy-paste spaces / newlines are not part of it
     if not env_pass:
         return
+    reset = os.environ.get("DASHBOARD_RESET_PASSWORD", "").strip().lower() in ("1", "true", "yes", "evet")
     user = db.get_user(env_user)
-    if user is None and db.count_users() == 0:
+    if user is None and (reset or db.count_users() == 0):
+        # First start, or recovery for a user name that is not in the database yet.
         db.create_user(env_user, env_pass, "admin")
-    elif user is not None and os.environ.get("DASHBOARD_RESET_PASSWORD") == "1":
+        if reset:
+            db.add_log("WARN", f"Yönetici ortam değişkeninden oluşturuldu: {env_user}")
+    elif user is not None and reset:
         db.set_password(env_user, env_pass)
+        db.set_role(env_user, "admin")   # recovery must give back admin rights too
         db.add_log("WARN", f"Kullanıcı şifresi ortam değişkeninden sıfırlandı: {env_user}")
 
 
@@ -323,6 +328,7 @@ def _login_client(request: Request) -> str:
 
 @app.post("/login")
 def do_login(request: Request, username: str = Form(...), password: str = Form(...)) -> Response:
+    username = username.strip()   # "admin " typed or autofilled with a trailing space
     now = time.time()
     client = _login_client(request)
     rec = _LOGIN_FAILS.get(client)

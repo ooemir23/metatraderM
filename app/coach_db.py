@@ -311,6 +311,11 @@ class CoachDB:
             )
             conn.commit()
 
+    def set_role(self, username: str, role: str) -> None:
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("UPDATE users SET role = ? WHERE username = ?", (role, username))
+            conn.commit()
+
     def delete_user(self, username: str) -> None:
         with self._lock, closing(self._connect()) as conn:
             conn.execute("DELETE FROM users WHERE username = ?", (username,))

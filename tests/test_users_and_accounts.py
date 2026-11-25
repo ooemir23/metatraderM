@@ -131,3 +131,46 @@ def test_stale_cached_page_is_told_to_reload(app_env):
         page = c.get("/")
         assert page.headers["cache-control"] == "no-cache" and 'const UI_VERSION = "2"' in page.text
         assert app_env.UI_VERSION == "2"
+
+
+def _restart(monkeypatch, db_path, **env):
+    import app.main as main
+    for k in ("DASHBOARD_USER", "DASHBOARD_PASSWORD", "DASHBOARD_RESET_PASSWORD"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("COACH_DB_PATH", str(db_path))
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    main = importlib.reload(main)
+    monkeypatch.setattr(main.autopilot, "start", lambda: None)
+    monkeypatch.setattr(main.autopilot, "stop", lambda: None)
+    return main
+
+
+def test_changing_env_password_alone_keeps_db_password_but_reset_applies_it(monkeypatch, tmp_path):
+    db = tmp_path / "coach.db"
+    main = _restart(monkeypatch, db, DASHBOARD_USER="admin", DASHBOARD_PASSWORD="old-pass-123")
+    with TestClient(main.app) as c:
+        assert login(c, "admin", "old-pass-123").status_code == 303
+    # .env changed to the new password without the reset flag: the stored password is unchanged
+    main = _restart(monkeypatch, db, DASHBOARD_USER="admin", DASHBOARD_PASSWORD="11223344")
+    with TestClient(main.app) as c:
+        assert login(c, "admin", "11223344").status_code == 401
+    # with DASHBOARD_RESET_PASSWORD=1 (and a stray trailing newline) the new password works
+    main = _restart(monkeypatch, db, DASHBOARD_USER="admin", DASHBOARD_PASSWORD="11223344\n", DASHBOARD_RESET_PASSWORD="1")
+    with TestClient(main.app) as c:
+        assert login(c, "admin ", "11223344").status_code == 303     # trailing space in the user name is ignored
+        assert c.get("/api/me").json()["role"] == "admin"
+
+
+def test_reset_creates_the_env_admin_when_that_name_is_missing(monkeypatch, tmp_path):
+    db = tmp_path / "coach.db"
+    main = _restart(monkeypatch, db, DASHBOARD_USER="onur", DASHBOARD_PASSWORD="first-pass-1")
+    with TestClient(main.app):
+        assert main.db.count_users() == 1                          # "onur" is the only user
+    main = _restart(monkeypatch, db, DASHBOARD_USER="admin", DASHBOARD_PASSWORD="11223344")
+    with TestClient(main.app) as c:
+        assert login(c, "admin", "11223344").status_code == 401   # without reset: not created
+    main = _restart(monkeypatch, db, DASHBOARD_USER="admin", DASHBOARD_PASSWORD="11223344", DASHBOARD_RESET_PASSWORD="1")
+    with TestClient(main.app) as c:
+        assert login(c, "admin", "11223344").status_code == 303
+        assert c.get("/api/me").json()["role"] == "admin"
