@@ -120,3 +120,14 @@ def test_manual_scan_uses_the_chosen_timeframe(app_env, monkeypatch):
 def test_default_timeframe_is_h1():
     from app.coach_db import DEFAULT_AUTOPILOT
     assert (DEFAULT_AUTOPILOT["entry_tf"], DEFAULT_AUTOPILOT["trend_tf"]) == ("H1", "H4")
+
+
+def test_stale_cached_page_is_told_to_reload(app_env):
+    with TestClient(app_env.app) as c:
+        login(c, "admin", "admin-pass-1")
+        r = c.get("/api/dashboard")                       # old page: no version header
+        assert r.status_code == 409 and "yenileyin" in r.json()["detail"]
+        assert r.headers["clear-site-data"] == '"cache"'
+        page = c.get("/")
+        assert page.headers["cache-control"] == "no-cache" and 'const UI_VERSION = "2"' in page.text
+        assert app_env.UI_VERSION == "2"

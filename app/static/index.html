@@ -964,8 +964,11 @@
       return `<span class="muted">${t.had_sl ? 'SL✓' : 'SL✗'} · Manuel</span>`;
     };
 
+    // The server answers the dashboard only to this page version; an older copy left in a browser cache gets
+    // a "reload" message and the browser cache is cleared (see STALE_PAGE in main.py).
+    const UI_VERSION = "2";
     async function api(url, opts = {}) {
-      const res = await fetch(url, opts);
+      const res = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), "X-MevO-UI": UI_VERSION } });
       if (res.status === 401) { location.href = "/login"; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);

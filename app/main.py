@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi import Body, Cookie, Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
@@ -414,8 +414,18 @@ def set_selected_symbols(req: SelectedSymbolsRequest, _: str = Depends(verify_au
     return {"watchlist_symbols": watchlist, "disabled_symbols": disabled, "selected_symbols": active, "autopilot": cfg}
 
 
+UI_VERSION = "2"   # must match UI_VERSION in static/index.html
+
+
 @app.get("/api/dashboard")
-def dashboard(days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)) -> Dict[str, Any]:
+def dashboard(request: Request, days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)) -> Any:
+    # STALE_PAGE: an old copy of the page kept in a browser cache polls this endpoint without the version header.
+    # Tell it to reload and make the browser drop its cached copy, so the reload gets the current page.
+    if request.headers.get("x-mevo-ui") != UI_VERSION:
+        return JSONResponse(
+            {"detail": "Panel güncellendi. Yeni sürüm için sayfayı yenileyin (Ctrl+F5)."},
+            status_code=409, headers={"Clear-Site-Data": '"cache"', "Cache-Control": "no-store"},
+        )
     snap = connector.fetch_snapshot(days=days)
     if not snap.get("ok"):
         raise HTTPException(status_code=503, detail=snap.get("error", "MT5 bağlantısı kurulamadı"))

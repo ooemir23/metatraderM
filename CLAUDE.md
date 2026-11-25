@@ -35,6 +35,9 @@ MevO, bir MT5 hesabının web paneli ve DeepSeek destekli işlem asistanıdır (
     `mt5_accounts` tablosunda; aktif hesap `kv mt5_active_account` → açılışta `connector.use_account`, terminal başka
     hesaba kayarsa `_ENFORCE_LOGIN` ile yeniden giriş yapılır.
 - `app/static/index.html`: tüm arayüz (tek dosya, çerçevesiz JS). Tutarlar hesabın para birimiyle gösterilir.
+  Sayfa `Cache-Control: no-cache` ile gelir. `api()` her isteğe `X-MevO-UI` sürüm başlığı ekler; `/api/dashboard`
+  başlıksız/eski sürümlü isteğe 409 + `Clear-Site-Data: "cache"` döner (tarayıcıda kalmış eski sayfa "yenileyin" der).
+  Arayüz ile API uyumsuz hâle gelirse `UI_VERSION`'ı hem `index.html`'de hem `main.py`'de birlikte artır.
 - `app/mt5_connector.py`: `REMOTE_SCRIPT` MT5 tarafında (rpyc) çalışır; `app.*` modüllerini içe aktaramaz ve
   içinde `"""` kullanılamaz (yorum için `#`). `MT5Connector` her çağrıda yeni bağlantı açar.
 - `app/position_coach.py`: açık pozisyon kuralları (`status`, `severity`, `quick_action`). Arayüz `quick_action`
