@@ -302,7 +302,8 @@ def index(
     session_token: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
 ) -> Response:
     if _verify_token(session_token) or (credentials and _check_credentials(credentials.username, credentials.password)):
-        return FileResponse(STATIC_DIR / "index.html")
+        # no-cache: the browser must revalidate, so a new deploy shows the new UI without Ctrl+F5.
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
     return RedirectResponse(url="/login", status_code=303)
 
 
