@@ -26,7 +26,26 @@ def _ensure_ready(login_id=0, password="", server=""):
         return None, f"MT5 account_info unavailable: {mt5.last_error()}"
     return info, None
 
-def fetch_mt5_snapshot(days=90, login_id=0, password="", server=""):
+def _server_now(configured_offset=None):
+    # MT5 tick/bar times are broker server clock. The offset is NOT a fixed UTC+3: most brokers run
+    # UTC+2 in winter and UTC+3 in summer. A wrong offset makes every symbol look ~1 h stale ("market
+    # closed"), even 24/7 crypto. Use the configured offset (MT5_TICK_CLOCK_OFFSET_SECONDS, same as
+    # MT5Client) or derive it from the freshest Market Watch quote, rounded to a whole hour.
+    utc = time.time()
+    if configured_offset is not None:
+        return int(utc + int(configured_offset))
+    latest = 0
+    for s in (mt5.symbols_get() or ()):
+        if getattr(s, "visible", False):
+            latest = max(latest, int(getattr(s, "time", 0) or 0))
+    if latest:
+        offset = round((latest - utc) / 3600.0) * 3600
+        # Trust it only when that quote is current (within 5 min of a whole-hour offset).
+        if abs(offset) <= 14 * 3600 and abs((latest - utc) - offset) < 300:
+            return int(utc + offset)
+    return int(utc + 3 * 3600)
+
+def fetch_mt5_snapshot(days=90, login_id=0, password="", server="", clock_offset=None):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
@@ -41,8 +60,8 @@ def fetch_mt5_snapshot(days=90, login_id=0, password="", server=""):
     orders = mt5.history_orders_get(fetch_start, now) or ()
     positions = mt5.positions_get() or ()
 
-    # Determine broker server 'now' from latest tick/deal or UTC+3
-    broker_now_ts = int((datetime.now(timezone.utc) + timedelta(hours=3)).timestamp())
+    # Broker server 'now' (detected offset, not a fixed UTC+3)
+    broker_now_ts = _server_now(clock_offset)
     for p in positions:
         sym_tick = mt5.symbol_info_tick(p.symbol)
         if sym_tick and int(sym_tick.time) > broker_now_ts - 86400:
@@ -122,40 +141,66 @@ def fetch_mt5_snapshot(days=90, login_id=0, password="", server=""):
         "open_positions": open_positions,
     }, allow_nan=False)
 
+# Indicators identical to MT5 (iMA EMA, iRSI, iATR; inlined because this script runs in the
+# remote MT5 Python process). Computed on the whole closed-bar history, no rounding (display rounds).
+HISTORY_BARS = 500   # recursive EMA/RSI need a long history to match the MT5 chart value
+
 def _ema(vals, period):
-    if len(vals) < period:
-        return vals[-1] if vals else 0.0
-    k = 2.0 / (period + 1)
-    e = sum(vals[:period]) / period
-    for v in vals[period:]:
-        e = v * k + e * (1 - k)
+    # iMA MODE_EMA: seeded with the FIRST price, then price*k + prev*(1-k) on every bar.
+    if not vals:
+        return 0.0
+    k = 2.0 / (period + 1.0)
+    e = float(vals[0])
+    for v in vals[1:]:
+        e = float(v) * k + e * (1.0 - k)
     return e
 
 def _rsi(vals, period=14):
-    if len(vals) <= period:
-        return 50.0
-    gains, losses = [], []
-    for i in range(1, len(vals)):
-        diff = vals[i] - vals[i - 1]
-        gains.append(max(diff, 0.0))
-        losses.append(max(-diff, 0.0))
-    avg_g = sum(gains[-period:]) / period
-    avg_l = sum(losses[-period:]) / period
-    if avg_l == 0:
-        return 100.0
-    rs = avg_g / avg_l
-    return round(100.0 - (100.0 / (1.0 + rs)), 2)
+    # iRSI (Wilder): SMA of the first `period` gains/losses, then (prev*(n-1)+x)/n smoothing. No rounding.
+    if len(vals) < period + 1:
+        return None
+    g = [max(0.0, vals[i] - vals[i - 1]) for i in range(1, period + 1)]
+    l = [max(0.0, vals[i - 1] - vals[i]) for i in range(1, period + 1)]
+    ag, al = sum(g) / period, sum(l) / period
+    for i in range(period + 1, len(vals)):
+        d = vals[i] - vals[i - 1]
+        ag = (ag * (period - 1) + max(0.0, d)) / period
+        al = (al * (period - 1) + max(0.0, -d)) / period
+    return 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
 
 def _atr(rates, period=14):
+    # iATR: simple average of the last `period` True Ranges (not Wilder).
     if len(rates) <= period:
         return 0.0
     trs = []
     for i in range(1, len(rates)):
         h, l, pc = float(rates[i]["high"]), float(rates[i]["low"]), float(rates[i - 1]["close"])
-        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+        trs.append(max(h, pc) - min(l, pc))
     return sum(trs[-period:]) / period
 
-def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, password="", server=""):
+def _median(vals):
+    vals = sorted(vals)
+    if not vals:
+        return 0
+    m = len(vals) // 2
+    return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2.0
+
+def _candle(rates, tf, digits):
+    # Closed-bar snapshot (MT5 EA rule: the forming bar never gives a signal).
+    closes = [float(x["close"]) for x in rates]
+    rsi = _rsi(closes, 14)
+    return {
+        "tf": tf,
+        "bar_time": int(rates[-1]["time"]),
+        "ema20": round(_ema(closes, 20), digits),
+        "ema50": round(_ema(closes, 50), digits),
+        "rsi14": round(rsi, 2) if rsi is not None else None,
+        "atr14": round(_atr(rates, 14), digits),
+        "high20": round(max(float(x["high"]) for x in rates[-20:]), digits),
+        "low20": round(min(float(x["low"]) for x in rates[-20:]), digits),
+    }
+
+def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, password="", server="", clock_offset=None):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
@@ -168,7 +213,10 @@ def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, passwo
     t_key = str(trend_tf or "H1").upper()
     e_code = tf_map.get(e_key, mt5.TIMEFRAME_M15)
     t_code = tf_map.get(t_key, mt5.TIMEFRAME_H1)
-    broker_now = int((datetime.now(timezone.utc) + timedelta(hours=3)).timestamp())
+    broker_now = _server_now(clock_offset)
+    # Tradeable = FULL, LONGONLY or SHORTONLY (DISABLED/CLOSEONLY are not); BTCUSD etc. trade 24/7.
+    open_modes = {int(mt5.SYMBOL_TRADE_MODE_FULL), int(mt5.SYMBOL_TRADE_MODE_LONGONLY),
+                  int(mt5.SYMBOL_TRADE_MODE_SHORTONLY)}
 
     out = []
     for sym in symbols:
@@ -180,46 +228,45 @@ def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, passwo
         tick = mt5.symbol_info_tick(sym)
         if not sinfo or not tick:
             continue
-        r_e = mt5.copy_rates_from_pos(sym, e_code, 0, 60)
-        r_t = mt5.copy_rates_from_pos(sym, t_code, 0, 60)
-        if r_e is None or len(r_e) < 20 or r_t is None or len(r_t) < 20:
+        # Start at position 1 = last CLOSED bar (position 0 is the forming bar).
+        r_e = mt5.copy_rates_from_pos(sym, e_code, 1, HISTORY_BARS)
+        r_t = mt5.copy_rates_from_pos(sym, t_code, 1, HISTORY_BARS)
+        if r_e is None or len(r_e) < 51 or r_t is None or len(r_t) < 51:
             continue
-        ce = [float(x["close"]) for x in r_e]
-        ct = [float(x["close"]) for x in r_t]
         digits = int(sinfo.digits)
-        tick_age = abs(broker_now - int(tick.time))
-        market_open = (int(sinfo.trade_mode) == int(mt5.SYMBOL_TRADE_MODE_FULL)) and (tick_age < 600)
+        point = float(sinfo.point)
+        entry_c = _candle(r_e, e_key, digits)
+        trend_c = _candle(r_t, t_key, digits)
+        # Spread context: points are not comparable across symbols (BTCUSD 1000 pt = 10 USD is normal).
+        # Typical = median spread of the last 100 closed entry bars (MT5 bar spread field, points).
+        spread_pts = int(sinfo.spread)
+        try:
+            bar_spreads = [int(x["spread"]) for x in r_e[-100:]]
+        except Exception:
+            bar_spreads = []
+        typical = _median([v for v in bar_spreads if v > 0])
+        atr_e = entry_c["atr14"]
+        tick_age = broker_now - int(tick.time)
+        market_open = (int(sinfo.trade_mode) in open_modes) and (tick_age < 600)
         out.append({
             "symbol": sym,
             "market_open": bool(market_open),
             "entry_tf": e_key,
             "trend_tf": t_key,
             "digits": digits,
-            "point": float(sinfo.point),
+            "point": point,
             "stops_level": int(getattr(sinfo, "trade_stops_level", 0)),
             "volume_min": float(sinfo.volume_min),
             "volume_step": float(sinfo.volume_step),
             "bid": round(float(tick.bid), digits),
             "ask": round(float(tick.ask), digits),
-            "spread_points": int(sinfo.spread),
-            "entry_candle": {
-                "tf": e_key,
-                "ema20": round(_ema(ce, 20), digits),
-                "ema50": round(_ema(ce, 50), digits),
-                "rsi14": _rsi(ce, 14),
-                "atr14": round(_atr(r_e, 14), digits),
-                "high20": round(max(float(x["high"]) for x in r_e[-20:]), digits),
-                "low20": round(min(float(x["low"]) for x in r_e[-20:]), digits),
-            },
-            "trend_candle": {
-                "tf": t_key,
-                "ema20": round(_ema(ct, 20), digits),
-                "ema50": round(_ema(ct, 50), digits),
-                "rsi14": _rsi(ct, 14),
-                "atr14": round(_atr(r_t, 14), digits),
-                "high20": round(max(float(x["high"]) for x in r_t[-20:]), digits),
-                "low20": round(min(float(x["low"]) for x in r_t[-20:]), digits),
-            },
+            "spread_points": spread_pts,
+            "spread_price": round(spread_pts * point, digits),
+            "spread_typical_points": typical,
+            "spread_vs_typical": round(spread_pts / typical, 2) if typical else None,
+            "spread_atr_pct": round(spread_pts * point / atr_e * 100.0, 1) if atr_e else None,
+            "entry_candle": entry_c,
+            "trend_candle": trend_c,
         })
     return json.dumps({"ok": True, "markets": out}, allow_nan=False)
 
@@ -418,13 +465,15 @@ def close_position_by_ticket(ticket, volume=0.0, login_id=0, password="", server
 
 class MT5Connector:
     """Thread-safe RPyC client for MetaTrader 5."""
-
     def __init__(self) -> None:
         self.host = os.environ.get("MT5_HOST", "metatrader5")
         self.port = int(os.environ.get("MT5_PORT", "8001"))
         self.login_id = int(os.environ.get("MT5_LOGIN", "0") or 0)
         self.password = os.environ.get("MT5_PASSWORD", "")
         self.server = os.environ.get("MT5_SERVER", "")
+        # Broker server - UTC in seconds (same setting as MT5Client); unset = detect from live quotes.
+        raw_offset = os.environ.get("MT5_TICK_CLOCK_OFFSET_SECONDS", "").strip()
+        self.clock_offset = int(raw_offset) if raw_offset else None
         self._lock = threading.Lock()
 
     def _run_remote(self, expr: str) -> Dict[str, Any]:
@@ -452,12 +501,12 @@ class MT5Connector:
 
     def fetch_snapshot(self, days: int = 90) -> Dict[str, Any]:
         return self._run_remote(
-            f"fetch_mt5_snapshot({int(days)}, {self.login_id}, {self.password!r}, {self.server!r})"
+            f"fetch_mt5_snapshot({int(days)}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
         )
 
     def fetch_market_data(self, symbols: List[str], entry_tf: str = "M15", trend_tf: str = "H1") -> Dict[str, Any]:
         return self._run_remote(
-            f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, {self.server!r})"
+            f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
         )
 
     def list_symbols(self, query: str = "", limit: int = 80) -> Dict[str, Any]:

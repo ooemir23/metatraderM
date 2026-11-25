@@ -7,3 +7,9 @@ __pycache__/
 *.credentials.json
 credentials.json
 artifacts/
+
+# Local development state
+.claude/
+.local-dev-login.txt
+.local-state/
+data/

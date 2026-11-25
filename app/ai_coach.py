@@ -180,6 +180,12 @@ def scan_opportunities(
         f"{MODE_PROMPTS[mode_key]}\n\n"
         "Zorunlu kurallar:\n"
         "- BUY için mutlaka sl < ask < tp olmalı; SELL için mutlaka tp < bid < sl olmalı.\n"
+        "- market_open alanı brokerın canlı fiyatına göre hesaplanır; true ise 'piyasa kapalı' deme. "
+        "Kripto (BTCUSD vb.) 7/24 işlem görür.\n"
+        "- Spread puanını semboller arasında karşılaştırma (BTCUSD'de 1000 puan = 10 USD normal olabilir). "
+        "Spread'i yalnız o sembolün kendi tipik spread'ine (spread_vs_typical; ~1 normal, ≥2 genişlemiş) ve "
+        "ATR'ye oranına (spread_atr_pct) göre değerlendir.\n"
+        "- Göstergeler son KAPANMIŞ mumdan hesaplanır (MT5 değerleriyle aynı).\n"
         "- Yanıtı SADECE geçerli JSON olarak ver:\n"
         '{"market_brief": "Seçili semboller için 2-3 cümlelik genel bağımsız piyasa yorumu ve günün strateji fikri", '
         '"opportunities": [{"symbol": "XAUUSD", "action": "BUY|SELL|WAIT", "entry": 0.0, '
