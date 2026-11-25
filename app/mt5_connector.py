@@ -15,10 +15,19 @@ import time
 from datetime import datetime, timedelta, timezone
 import MetaTrader5 as mt5
 
+_ENFORCE_LOGIN = False   # set by MT5Connector when an account was chosen in the panel
+
 def _ensure_ready(login_id=0, password="", server=""):
     if not mt5.initialize(timeout=10000):
         return None, f"MT5 initialize failed: {mt5.last_error()}"
     info = mt5.account_info()
+    # Panel-selected account: if the terminal is on another account (e.g. after a restart), log back in.
+    if (_ENFORCE_LOGIN and info is not None and login_id and password and server
+            and (int(info.login) != int(login_id) or str(info.server) != str(server))):
+        mt5.login(login=int(login_id), password=str(password), server=str(server))
+        info = mt5.account_info()
+        if info is None or int(info.login) != int(login_id):
+            return None, f"MT5 hesabına ({login_id}) yeniden giriş yapılamadı: {mt5.last_error()}"
     if info is None and login_id and password and server:
         mt5.login(login=int(login_id), password=str(password), server=str(server))
         info = mt5.account_info()
@@ -270,6 +279,19 @@ def fetch_market_data(symbols, entry_tf="M15", trend_tf="H1", login_id=0, passwo
         })
     return json.dumps({"ok": True, "markets": out}, allow_nan=False)
 
+def switch_account(login_id, password, server):
+    # Log the terminal into another MT5 account and verify it (mt5.login, then account_info).
+    if not mt5.initialize(timeout=10000):
+        return json.dumps({"ok": False, "error": f"MT5 initialize failed: {mt5.last_error()}"})
+    ok = mt5.login(login=int(login_id), password=str(password), server=str(server), timeout=20000)
+    info = mt5.account_info()
+    if not ok or info is None or int(info.login) != int(login_id):
+        return json.dumps({"ok": False, "error": f"MT5 girişi başarısız: {mt5.last_error()}"})
+    return json.dumps({"ok": True, "account": {
+        "login": int(info.login), "server": str(info.server), "name": str(info.name),
+        "currency": str(info.currency), "trade_mode": int(info.trade_mode),
+        "balance": float(info.balance)}}, allow_nan=False)
+
 def list_broker_symbols(query="", limit=80, login_id=0, password="", server=""):
     info, err = _ensure_ready(login_id, password, server)
     if err:
@@ -471,6 +493,7 @@ class MT5Connector:
         self.login_id = int(os.environ.get("MT5_LOGIN", "0") or 0)
         self.password = os.environ.get("MT5_PASSWORD", "")
         self.server = os.environ.get("MT5_SERVER", "")
+        self.enforce_login = False   # True once an account is chosen in the panel (use_account)
         # Broker server - UTC in seconds (same setting as MT5Client); unset = detect from live quotes.
         raw_offset = os.environ.get("MT5_TICK_CLOCK_OFFSET_SECONDS", "").strip()
         self.clock_offset = int(raw_offset) if raw_offset else None
@@ -487,6 +510,7 @@ class MT5Connector:
                     config={"sync_request_timeout": 25},
                 )
                 conn.execute(REMOTE_SCRIPT)
+                conn.execute(f"_ENFORCE_LOGIN = {bool(self.enforce_login)!r}")
                 raw = conn.eval(expr)
                 return json.loads(str(raw))
             except Exception as exc:
@@ -498,6 +522,15 @@ class MT5Connector:
                             obj.close()
                         except Exception:
                             pass
+
+    def use_account(self, login: int, password: str, server: str) -> None:
+        """Make every later call run on this account (the terminal is logged back in if it drifts)."""
+        with self._lock:
+            self.login_id, self.password, self.server = int(login), str(password), str(server)
+            self.enforce_login = True
+
+    def switch_account(self, login: int, password: str, server: str) -> Dict[str, Any]:
+        return self._run_remote(f"switch_account({int(login)}, {str(password)!r}, {str(server)!r})")
 
     def fetch_snapshot(self, days: int = 90) -> Dict[str, Any]:
         return self._run_remote(

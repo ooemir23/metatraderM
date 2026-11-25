@@ -24,6 +24,14 @@ MevO, bir MT5 hesabının web paneli ve DeepSeek destekli işlem asistanıdır (
 
 ## Yapı
 - `app/main.py`: FastAPI, giriş (çerez `mt5_coach_session`, 5 hatalı girişte 5 dk kilit), API uçları.
+  - Kullanıcılar `coach_db.users` tablosunda (PBKDF2). İlk yönetici `DASHBOARD_USER/PASSWORD`'dan bir kez oluşur;
+    `DASHBOARD_RESET_PASSWORD=1` onu env şifresine döndürür. Çerez imzası kullanıcının `pw_changed_at` değerini de
+    içerir: şifre değişince eski oturumlar düşer. İmza anahtarı `kv_settings.session_secret` (rastgele).
+  - Roller: `admin` (MT5 hesabı ve kullanıcı yönetimi, `require_admin`) ve `user`. Emir logları kullanıcı adını yazar.
+  - MT5 hesap değişimi (`/api/mt5/accounts/switch`): `autopilot._scan_lock` altında `mt5.login` + doğrulama;
+    başarısızsa önceki hesaba dönmeye çalışır. Başarılıysa otopilot kapatılır, fırsatlar temizlenir. Kayıtlı hesap
+    `mt5_accounts` tablosunda; aktif hesap `kv mt5_active_account` → açılışta `connector.use_account`, terminal başka
+    hesaba kayarsa `_ENFORCE_LOGIN` ile yeniden giriş yapılır.
 - `app/static/index.html`: tüm arayüz (tek dosya, çerçevesiz JS). Tutarlar hesabın para birimiyle gösterilir.
 - `app/mt5_connector.py`: `REMOTE_SCRIPT` MT5 tarafında (rpyc) çalışır; `app.*` modüllerini içe aktaramaz ve
   içinde `"""` kullanılamaz (yorum için `#`). `MT5Connector` her çağrıda yeni bağlantı açar.
@@ -34,10 +42,12 @@ MevO, bir MT5 hesabının web paneli ve DeepSeek destekli işlem asistanıdır (
   sınırı dolmamışsa emir açar (magic `202611`, yorum `MevO Auto`). Günlük zarar (tüm hesap) sınıra gelince
   otopilotu kapatır.
 - `app/coach_db.py`: SQLite (`COACH_DB_PATH`, Docker'da `/config/coach.db`); risk modları `RISK_MODES`.
-- `app/analyzer.py`: kapalı işlem istatistikleri; kaynak etiketi magic ve yorumdan (`trade_source`).
+- `app/analyzer.py`: kapalı işlem istatistikleri; kaynak etiketi açılış deal'inin magic ve yorumundan (`trade_source`).
+  Panel emirlerinin hepsi magic `202611`; yoruma göre: `MevO Auto` → MevO (otopilot), `MevO Firsat` → Fırsat Manuel,
+  `MevO Manuel`/`MevO Panel` → Panel Manuel. Otopilot pozisyon sınırı bu üçünü birlikte sayar.
 
 ## Ortam
-`DASHBOARD_USER`, `DASHBOARD_PASSWORD`, `MT5_HOST`, `MT5_PORT`, `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER`,
+`DASHBOARD_USER`, `DASHBOARD_PASSWORD`, `DASHBOARD_RESET_PASSWORD`, `MT5_HOST`, `MT5_PORT`, `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER`,
 `MT5_TICK_CLOCK_OFFSET_SECONDS`, `DEEPSEEK_API_KEY`, `COACH_DB_PATH`. API anahtarı ve şifreler koda yazılmaz.
 
 ## Test ve yayın

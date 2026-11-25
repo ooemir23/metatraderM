@@ -1,0 +1,103 @@
+"""Panel users (login, create, password change, roles), MT5 account switching and trade source labels."""
+import importlib
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def app_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("COACH_DB_PATH", str(tmp_path / "coach.db"))
+    monkeypatch.setenv("DASHBOARD_USER", "admin")
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "admin-pass-1")
+    monkeypatch.delenv("DASHBOARD_RESET_PASSWORD", raising=False)
+    import app.main as main
+    main = importlib.reload(main)
+    monkeypatch.setattr(main.autopilot, "start", lambda: None)
+    monkeypatch.setattr(main.autopilot, "stop", lambda: None)
+    return main
+
+
+def login(client, user, pw):
+    return client.post("/login", data={"username": user, "password": pw}, follow_redirects=False)
+
+
+def test_env_admin_is_bootstrapped_and_can_change_password(app_env):
+    with TestClient(app_env.app) as c:
+        assert login(c, "admin", "admin-pass-1").status_code == 303
+        assert c.get("/api/me").json() == {"username": "admin", "role": "admin", "role_label": "Yönetici"}
+        assert c.post("/api/me/password", json={"current_password": "wrong", "new_password": "newpass-123"}).status_code == 400
+        assert c.post("/api/me/password", json={"current_password": "admin-pass-1", "new_password": "short"}).status_code == 400
+        assert c.post("/api/me/password", json={"current_password": "admin-pass-1", "new_password": "newpass-123"}).status_code == 200
+        assert c.get("/api/me").status_code == 200          # this browser keeps its (re-issued) session
+    with TestClient(app_env.app) as c2:
+        assert login(c2, "admin", "admin-pass-1").status_code == 401   # env password no longer works
+        assert login(c2, "admin", "newpass-123").status_code == 303
+
+
+def test_password_change_logs_out_other_sessions(app_env):
+    with TestClient(app_env.app) as a, TestClient(app_env.app) as b:
+        login(a, "admin", "admin-pass-1"); login(b, "admin", "admin-pass-1")
+        assert b.get("/api/me").status_code == 200
+        a.post("/api/me/password", json={"current_password": "admin-pass-1", "new_password": "newpass-123"})
+        assert b.get("/api/me", follow_redirects=False).status_code == 401
+
+
+def test_admin_creates_user_and_roles_are_enforced(app_env):
+    with TestClient(app_env.app) as c:
+        login(c, "admin", "admin-pass-1")
+        assert c.post("/api/users", json={"username": "x", "password": "longenough", "role": "user"}).status_code == 400
+        r = c.post("/api/users", json={"username": "ayse", "password": "ayse-pass-1", "role": "user"})
+        assert r.status_code == 200 and [u["username"] for u in r.json()["users"]] == ["admin", "ayse"]
+        assert c.post("/api/users", json={"username": "ayse", "password": "ayse-pass-1"}).status_code == 400
+        assert c.delete("/api/users/admin").status_code == 400                    # not yourself
+    with TestClient(app_env.app) as u:
+        assert login(u, "ayse", "ayse-pass-1").status_code == 303
+        assert u.get("/api/me").json()["role"] == "user"
+        assert u.get("/api/users").status_code == 403
+        assert u.post("/api/users", json={"username": "evil", "password": "evil-pass-1"}).status_code == 403
+        assert u.get("/api/mt5/accounts").status_code == 403
+        assert u.post("/api/mt5/accounts/switch", json={"login": 1, "server": "S", "password": "p"}).status_code == 403
+    with TestClient(app_env.app) as c:
+        login(c, "admin", "admin-pass-1")
+        assert c.post("/api/users/ayse/password", json={"password": "reset-pass-1"}).status_code == 200
+        assert c.delete("/api/users/ayse").status_code == 200
+    with TestClient(app_env.app) as u:
+        assert login(u, "ayse", "reset-pass-1").status_code == 401
+
+
+def test_mt5_switch_saves_account_and_turns_autopilot_off(app_env, monkeypatch):
+    calls = []
+
+    def fake_switch(login, password, server):
+        calls.append((login, password, server))
+        if password != "good":
+            return {"ok": False, "error": "MT5 girişi başarısız"}
+        return {"ok": True, "account": {"login": login, "server": server, "name": "N", "currency": "USD",
+                                        "trade_mode": 0, "balance": 1.0}}
+    monkeypatch.setattr(app_env.connector, "switch_account", fake_switch)
+    app_env.db.save_autopilot_settings({"enabled": True})
+    with TestClient(app_env.app) as c:
+        login(c, "admin", "admin-pass-1")
+        assert c.post("/api/mt5/accounts/switch", json={"login": 555, "server": "Demo", "password": "bad"}).status_code == 400
+        assert app_env.db.get_autopilot_settings()["enabled"] is True          # failure changes nothing
+        r = c.post("/api/mt5/accounts/switch", json={"login": 555, "server": "Demo", "password": "good", "label": "Test"})
+        body = r.json()
+        assert r.status_code == 200 and body["autopilot_disabled"] is True
+        assert app_env.db.get_autopilot_settings()["enabled"] is False
+        assert body["accounts"] == [{"login": 555, "server": "Demo", "label": "Test"}]   # no password returned
+        assert "good" not in r.text
+        assert (app_env.connector.login_id, app_env.connector.server, app_env.connector.enforce_login) == (555, "Demo", True)
+        # switching back to a saved account needs no password
+        assert c.post("/api/mt5/accounts/switch", json={"login": 555, "server": "Demo"}).status_code == 200
+        assert calls[-1] == (555, "good", "Demo")
+        assert c.delete("/api/mt5/accounts/555", params={"server": "Demo"}).json()["accounts"] == []
+
+
+def test_trade_source_labels():
+    from app.analyzer import trade_source
+    assert trade_source(202611, "MevO Auto") == "MevO"
+    assert trade_source(202611, "MevO Firsat") == "Fırsat Manuel"
+    assert trade_source(202611, "MevO Manuel") == "Panel Manuel"
+    assert trade_source(202611, "MevO Panel") == "Panel Manuel"
+    assert trade_source(0, "") == "Orijinal MT5"

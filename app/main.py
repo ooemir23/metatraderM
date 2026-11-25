@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -28,6 +29,8 @@ last_ai_pos_coach: Dict[str, Any] = {"overall_advice": "", "by_ticket": {}, "upd
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    _bootstrap_users()
+    _restore_mt5_account()
     autopilot.start()
     yield
     autopilot.stop()
@@ -40,34 +43,65 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 SESSION_COOKIE = "mt5_coach_session"
 
 
-def _session_secret() -> bytes:
-    raw = os.environ.get("DASHBOARD_PASSWORD", "") + "|" + os.environ.get("DEEPSEEK_API_KEY", "")
-    return hashlib.sha256(raw.encode()).digest()
+ROLES = {"admin": "Yönetici", "user": "Kullanıcı"}
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+MIN_PASSWORD = 8
+
+
+def _bootstrap_users() -> None:
+    """First start: the DASHBOARD_USER / DASHBOARD_PASSWORD account becomes the first admin.
+    DASHBOARD_RESET_PASSWORD=1 resets that account's password back to the env value (recovery)."""
+    env_user = os.environ.get("DASHBOARD_USER", "admin").strip() or "admin"
+    env_pass = os.environ.get("DASHBOARD_PASSWORD", "")
+    if not env_pass:
+        return
+    user = db.get_user(env_user)
+    if user is None and db.count_users() == 0:
+        db.create_user(env_user, env_pass, "admin")
+    elif user is not None and os.environ.get("DASHBOARD_RESET_PASSWORD") == "1":
+        db.set_password(env_user, env_pass)
+        db.add_log("WARN", f"Kullanıcı şifresi ortam değişkeninden sıfırlandı: {env_user}")
+
+
+def _restore_mt5_account() -> None:
+    """Keep using the MT5 account chosen in the panel after a restart."""
+    active = db.get_kv("mt5_active_account")
+    if active:
+        saved = db.get_mt5_account(int(active["login"]), str(active["server"]))
+        if saved:
+            connector.use_account(saved["login"], saved["password"], saved["server"])
+
+
+def _auth_open() -> bool:
+    """No users and no DASHBOARD_PASSWORD: local development without login (as before)."""
+    return db.count_users() == 0 and not os.environ.get("DASHBOARD_PASSWORD", "")
+
+
+def _token_sig(user: Dict[str, Any]) -> str:
+    # The password-change time is signed too: changing the password logs out every old session.
+    msg = f"{user['username']}|{user['pw_changed_at']!r}".encode()
+    return hmac.new(db.session_secret(), msg, hashlib.sha256).hexdigest()
 
 
 def _make_token(username: str) -> str:
-    sig = hmac.new(_session_secret(), username.encode(), hashlib.sha256).hexdigest()
-    return f"{username}:{sig}"
+    user = db.get_user(username)
+    return f"{username}:{_token_sig(user)}"
 
 
 def _verify_token(token: Optional[str]) -> Optional[str]:
     if not token or ":" not in token:
         return None
-    username, sig = token.split(":", 1)
-    expected = hmac.new(_session_secret(), username.encode(), hashlib.sha256).hexdigest()
-    if secrets.compare_digest(sig, expected):
+    username, sig = token.rsplit(":", 1)
+    user = db.get_user(username)
+    if user and secrets.compare_digest(sig, _token_sig(user)):
         return username
     return None
 
 
 def _check_credentials(username: str, password: str) -> bool:
-    expected_user = os.environ.get("DASHBOARD_USER", "admin")
-    expected_pass = os.environ.get("DASHBOARD_PASSWORD", "")
-    if not expected_pass:
+    if _auth_open():
         return True
-    return secrets.compare_digest(username.encode(), expected_user.encode()) and secrets.compare_digest(
-        password.encode(), expected_pass.encode()
-    )
+    return db.check_password(username, password) is not None
 
 
 def verify_auth(
@@ -79,11 +113,24 @@ def verify_auth(
         return user
     if credentials and _check_credentials(credentials.username, credentials.password):
         return credentials.username
+    if _auth_open():
+        return "admin"
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Oturum açmanız gerekiyor",
         headers={"WWW-Authenticate": 'Basic realm="MevO"'},
     )
+
+
+def _role(username: str) -> str:
+    user = db.get_user(username)
+    return user["role"] if user else ("admin" if _auth_open() else "user")
+
+
+def require_admin(username: str = Depends(verify_auth)) -> str:
+    if _role(username) != "admin":
+        raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gerekiyor")
+    return username
 
 
 LOGIN_HTML = """<!DOCTYPE html>
@@ -220,6 +267,29 @@ class SelectedSymbolsRequest(BaseModel):
     disabled: list[str] = []
 
 
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class UserCreateRequest(BaseModel):
+    username: str
+    password: str
+    role: str = "user"
+
+
+class PasswordResetRequest(BaseModel):
+    password: str
+
+
+class MT5SwitchRequest(BaseModel):
+    login: int
+    server: str
+    password: str = ""      # empty = use the saved password of this account
+    save: bool = True
+    label: str = ""
+
+
 class AutopilotConfigRequest(BaseModel):
     enabled: bool
     risk_mode: str = "normal"
@@ -278,6 +348,8 @@ def do_login(request: Request, username: str = Form(...), password: str = Form(.
         )
     _LOGIN_FAILS.pop(client, None)
     resp = RedirectResponse(url="/", status_code=303)
+    if db.get_user(username) is None:   # open development mode: no account, no cookie
+        return resp
     resp.set_cookie(
         key=SESSION_COOKIE,
         value=_make_token(username),
@@ -301,7 +373,7 @@ def index(
     credentials: Optional[HTTPBasicCredentials] = Depends(security),
     session_token: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
 ) -> Response:
-    if _verify_token(session_token) or (credentials and _check_credentials(credentials.username, credentials.password)):
+    if _verify_token(session_token) or _auth_open() or (credentials and _check_credentials(credentials.username, credentials.password)):
         # no-cache: the browser must revalidate, so a new deploy shows the new UI without Ctrl+F5.
         return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
     return RedirectResponse(url="/login", status_code=303)
@@ -503,7 +575,7 @@ def scan_now(_: str = Depends(verify_auth)) -> Dict[str, Any]:
 
 
 @app.post("/api/trade/order")
-def submit_order(req: OrderRequest, _: str = Depends(verify_auth)) -> Dict[str, Any]:
+def submit_order(req: OrderRequest, user: str = Depends(verify_auth)) -> Dict[str, Any]:
     cfg = db.get_autopilot_settings()
     max_lot = float(cfg.get("max_lot", 0.20))
     if req.volume <= 0 or req.volume > max_lot:
@@ -528,17 +600,17 @@ def submit_order(req: OrderRequest, _: str = Depends(verify_auth)) -> Dict[str, 
         raise HTTPException(status_code=400, detail=res.get("error", "Emir gönderilemedi"))
     db.add_log(
         "TRADE",
-        f"PANEL EMİR: {res['symbol']} {res['direction']} {res['volume']} lot @ {res['price']} (SL:{res['sl']} TP:{res['tp']})",
+        f"PANEL EMİR: {res['symbol']} {res['direction']} {res['volume']} lot @ {res['price']} (SL:{res['sl']} TP:{res['tp']}) · {user}",
     )
     return res
 
 
 @app.post("/api/trade/modify/{ticket}")
-def modify_trade(ticket: int, req: ModifyPositionRequest, _: str = Depends(verify_auth)) -> Dict[str, Any]:
+def modify_trade(ticket: int, req: ModifyPositionRequest, user: str = Depends(verify_auth)) -> Dict[str, Any]:
     res = connector.modify_position(ticket=ticket, sl=req.sl, tp=req.tp)
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "SL/TP güncellenemedi"))
-    db.add_log("TRADE", f"SL/TP GÜNCELLENDİ: #{ticket} {res['symbol']} -> SL:{res['sl']} TP:{res['tp']}")
+    db.add_log("TRADE", f"SL/TP GÜNCELLENDİ: #{ticket} {res['symbol']} -> SL:{res['sl']} TP:{res['tp']} · {user}")
     return res
 
 
@@ -546,16 +618,16 @@ def modify_trade(ticket: int, req: ModifyPositionRequest, _: str = Depends(verif
 def close_trade(
     ticket: int,
     req: Optional[ClosePositionRequest] = Body(default=None),
-    _: str = Depends(verify_auth),
+    user: str = Depends(verify_auth),
 ) -> Dict[str, Any]:
     vol = float(req.volume) if req and req.volume else 0.0
     res = connector.close_position(ticket, volume=vol)
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Pozisyon kapatılamadı"))
     if res.get("remaining_volume", 0) > 0:
-        db.add_log("TRADE", f"KISMİ KAPATILDI: #{ticket} ({res['closed_volume']} lot kapatıldı, kalan: {res['remaining_volume']}, P/L: {res.get('profit', 0):.2f})")
+        db.add_log("TRADE", f"KISMİ KAPATILDI: #{ticket} ({res['closed_volume']} lot kapatıldı, kalan: {res['remaining_volume']}, P/L: {res.get('profit', 0):.2f}) · {user}")
     else:
-        db.add_log("TRADE", f"POZİSYON KAPATILDI: #{ticket} ({res['closed_volume']} lot, P/L: {res.get('profit', 0):.2f})")
+        db.add_log("TRADE", f"POZİSYON KAPATILDI: #{ticket} ({res['closed_volume']} lot, P/L: {res.get('profit', 0):.2f}) · {user}")
     last_ai_pos_coach.get("by_ticket", {}).pop(int(ticket), None)
     return res
 
@@ -621,3 +693,130 @@ def clear_chat(_: str = Depends(verify_auth)) -> Dict[str, str]:
     if snap.get("ok"):
         db.clear_messages(_account_key(snap["account"]))
     return {"status": "cleared"}
+
+
+# ---------------------------------------------------------------- users
+
+def _check_new_password(password: str) -> None:
+    if len(password) < MIN_PASSWORD:
+        raise HTTPException(status_code=400, detail=f"Şifre en az {MIN_PASSWORD} karakter olmalı")
+
+
+@app.get("/api/me")
+def me(username: str = Depends(verify_auth)) -> Dict[str, Any]:
+    role = _role(username)
+    return {"username": username, "role": role, "role_label": ROLES.get(role, role)}
+
+
+@app.post("/api/me/password")
+def change_my_password(req: PasswordChangeRequest, response: Response, username: str = Depends(verify_auth)) -> Dict[str, Any]:
+    if db.check_password(username, req.current_password) is None:
+        raise HTTPException(status_code=400, detail="Mevcut şifre hatalı")
+    _check_new_password(req.new_password)
+    db.set_password(username, req.new_password)
+    db.add_log("INFO", f"Şifre değiştirildi: {username}")
+    # Old sessions (other browsers) are now invalid; keep this one signed in with a fresh cookie.
+    response.set_cookie(key=SESSION_COOKIE, value=_make_token(username), httponly=True, samesite="lax", max_age=30 * 24 * 3600)
+    return {"status": "ok"}
+
+
+@app.get("/api/users")
+def list_users(_: str = Depends(require_admin)) -> Dict[str, Any]:
+    return {"users": [{**u, "role_label": ROLES.get(u["role"], u["role"])} for u in db.list_users()]}
+
+
+@app.post("/api/users")
+def create_user(req: UserCreateRequest, admin: str = Depends(require_admin)) -> Dict[str, Any]:
+    name = req.username.strip()
+    if not USERNAME_RE.match(name):
+        raise HTTPException(status_code=400, detail="Kullanıcı adı 3-32 karakter olmalı (harf, rakam, _ . -)")
+    if req.role not in ROLES:
+        raise HTTPException(status_code=400, detail="Geçersiz rol")
+    if db.get_user(name):
+        raise HTTPException(status_code=400, detail="Bu kullanıcı adı zaten var")
+    _check_new_password(req.password)
+    db.create_user(name, req.password, req.role)
+    db.add_log("INFO", f"Kullanıcı oluşturuldu: {name} ({ROLES[req.role]}) · {admin}")
+    return list_users(admin)
+
+
+@app.post("/api/users/{name}/password")
+def reset_user_password(name: str, req: PasswordResetRequest, admin: str = Depends(require_admin)) -> Dict[str, Any]:
+    if not db.get_user(name):
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    _check_new_password(req.password)
+    db.set_password(name, req.password)
+    db.add_log("INFO", f"Kullanıcı şifresi sıfırlandı: {name} · {admin}")
+    return {"status": "ok"}
+
+
+@app.delete("/api/users/{name}")
+def delete_user(name: str, admin: str = Depends(require_admin)) -> Dict[str, Any]:
+    user = db.get_user(name)
+    if not user:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    if name == admin:
+        raise HTTPException(status_code=400, detail="Kendi hesabınızı silemezsiniz")
+    if user["role"] == "admin" and sum(1 for u in db.list_users() if u["role"] == "admin") <= 1:
+        raise HTTPException(status_code=400, detail="Son yönetici silinemez")
+    db.delete_user(name)
+    db.add_log("INFO", f"Kullanıcı silindi: {name} · {admin}")
+    return list_users(admin)
+
+
+# ---------------------------------------------------------------- MT5 accounts
+
+@app.get("/api/mt5/accounts")
+def mt5_accounts(_: str = Depends(require_admin)) -> Dict[str, Any]:
+    return {"accounts": db.list_mt5_accounts(), "active": db.get_kv("mt5_active_account"),
+            "current": {"login": connector.login_id, "server": connector.server}}
+
+
+@app.post("/api/mt5/accounts/switch")
+def mt5_switch_account(req: MT5SwitchRequest, admin: str = Depends(require_admin)) -> Dict[str, Any]:
+    server = req.server.strip()
+    if req.login <= 0 or not server:
+        raise HTTPException(status_code=400, detail="Hesap numarası ve sunucu gerekli")
+    password = req.password
+    if not password:
+        saved = db.get_mt5_account(req.login, server)
+        if not saved:
+            raise HTTPException(status_code=400, detail="Bu hesap için kayıtlı şifre yok; şifreyi girin")
+        password = saved["password"]
+    # No scan or autopilot order may run while the terminal changes account.
+    with autopilot._scan_lock:
+        prev = (connector.login_id, connector.password, connector.server)
+        res = connector.switch_account(req.login, password, server)
+        if not res.get("ok"):
+            if prev[0] and prev[1] and prev[2]:
+                connector.switch_account(*prev)   # try to return the terminal to the previous account
+            db.add_log("ERROR", f"MT5 hesap değişimi başarısız: {req.login}@{server} · {admin}")
+            raise HTTPException(status_code=400, detail=res.get("error", "MT5 girişi başarısız"))
+        connector.use_account(req.login, password, server)
+        if req.save:
+            db.save_mt5_account(req.login, server, password, req.label.strip()[:40])
+            db.set_kv("mt5_active_account", {"login": req.login, "server": server})
+        else:
+            db.set_kv("mt5_active_account", None)
+        # A new account must not inherit a running autopilot or the old account's scan results.
+        was_on = bool(db.get_autopilot_settings().get("enabled"))
+        if was_on:
+            db.save_autopilot_settings({"enabled": False})
+        autopilot.last_opportunities, autopilot.last_market_brief = [], ""
+        last_ai_pos_coach.update({"overall_advice": "", "by_ticket": {}, "updated_at": ""})
+    acc = res["account"]
+    kind = {0: "Demo", 1: "Yarışma", 2: "Gerçek"}.get(acc.get("trade_mode"), "")
+    db.add_log("WARN" if was_on else "INFO",
+               f"MT5 hesabı değişti -> {acc['login']} · {acc['server']} ({kind}) · {admin}"
+               + (" · Otopilot kapatıldı" if was_on else ""))
+    return {"account": acc, "autopilot_disabled": was_on, **mt5_accounts(admin)}
+
+
+@app.delete("/api/mt5/accounts/{login}")
+def mt5_delete_account(login: int, server: str = Query(..., min_length=1), admin: str = Depends(require_admin)) -> Dict[str, Any]:
+    db.delete_mt5_account(login, server)
+    active = db.get_kv("mt5_active_account")
+    if active and int(active["login"]) == login and active["server"] == server:
+        db.set_kv("mt5_active_account", None)
+    db.add_log("INFO", f"Kayıtlı MT5 hesabı silindi: {login}@{server} · {admin}")
+    return mt5_accounts(admin)

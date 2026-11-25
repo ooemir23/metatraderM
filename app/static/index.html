@@ -122,7 +122,27 @@
     .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
     .acct-card {
       border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 11px 12px;
+      width: 100%; text-align: left; display: block; min-height: 0; font: inherit; color: var(--text); cursor: pointer;
     }
+    .acct-card:hover { border-color: var(--accent); }
+    .acct-card .who { font-size: 0.74rem; color: var(--muted); margin-top: 3px; display: flex; justify-content: space-between; gap: 6px; }
+    .acct-card .who .go { color: var(--accent); font-weight: 600; }
+    .acct-tabs { margin: 12px 0 14px; display: flex; width: 100%; }
+    .acct-tabs .seg-btn { flex: 1; justify-content: center; padding: 7px 10px; font-size: 0.84rem; white-space: nowrap; }
+    .acct-pane { display: none; }
+    .acct-pane.active { display: block; }
+    .acct-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .acct-row { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-3); }
+    .acct-row .grow { flex: 1; min-width: 0; }
+    .acct-row .t { font-weight: 700; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acct-row .s { font-size: 0.74rem; color: var(--muted); }
+    .acct-row.current { border-color: var(--accent); }
+    .pill-mini { font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+    .acct-section-title { font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 4px 0 8px; }
+    .acct-msg { font-size: 0.8rem; margin-top: 8px; min-height: 1em; }
+    .acct-msg.err { color: var(--red); }
+    .acct-msg.ok { color: var(--green); }
+    #acctModal .modal-card { max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; }
     .acct-card .k { font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
     .acct-card .v { font-weight: 700; font-size: 0.86rem; margin-top: 2px; word-break: break-word; }
     .tool-row { display: flex; gap: 8px; }
@@ -247,9 +267,11 @@
     .b-WAIT, .b-kural, .b-info { background: var(--accent-soft); color: var(--accent); }
     .b-warn { background: var(--amber-soft); color: var(--amber); }
     .src-badge { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-    .src-mevo { background: var(--purple-soft); color: var(--purple); }
+    .src-mevo { background: var(--amber-soft); color: var(--amber); }
+    .src-opp { background: var(--purple-soft); color: var(--purple); }
+    .src-man { background: var(--accent-soft); color: var(--accent); }
     .src-mt5 { background: var(--surface-2); color: var(--text-2); }
-    .src-hma { background: var(--amber-soft); color: var(--amber); }
+    .src-hma { background: var(--surface-2); color: var(--muted); }
     .src-web { background: var(--accent-soft); color: var(--accent); }
 
     /* Açık pozisyonlar */
@@ -441,10 +463,11 @@
         <button class="nav-tab" data-tab="chat" onclick="switchView('chat')"><svg class="i"><use href="#i-chat"/></svg><span class="grow">MevO Sohbet</span></button>
       </nav>
       <div class="side-foot">
-        <div class="acct-card">
+        <button class="acct-card" type="button" onclick="openAccountModal()" aria-haspopup="dialog" title="Hesap, şifre ve kullanıcılar">
           <div class="k">MT5 Hesabı</div>
           <div class="v" id="accountMeta">Bağlanıyor...</div>
-        </div>
+          <div class="who"><span id="whoAmI"></span><span class="go">Yönet ›</span></div>
+        </button>
         <div class="tool-row">
           <button class="icon-btn" type="button" onclick="toggleTheme()" title="Açık / koyu tema" aria-label="Temayı değiştir"><svg class="i"><use href="#i-sun"/></svg> Tema</button>
           <button class="icon-btn" type="button" onclick="togglePrivacy()" title="Tutarları gizle / göster" aria-label="Tutarları gizle veya göster"><svg class="i"><use href="#i-eye"/></svg> Gizle</button>
@@ -545,7 +568,7 @@
                   <label class="sr-only" for="closedSort">Sırala</label>
                   <select id="closedSort" onchange="renderClosedTable()"><option value="">Varsayılan sıra</option><option value="time">Tarih (yeni → eski)</option><option value="pnl_desc">K/Z (yüksek → düşük)</option><option value="pnl_asc">K/Z (düşük → yüksek)</option><option value="symbol">Sembol</option></select>
                   <label class="sr-only" for="closedSource">Kaynak</label>
-                  <select id="closedSource" onchange="renderClosedTable()"><option value="">Tüm kaynaklar</option><option>MevO</option><option>HMA Bot</option><option>Orijinal MT5</option><option>Web Panel</option></select>
+                  <select id="closedSource" onchange="renderClosedTable()"><option value="">Tüm kaynaklar</option><option>MevO</option><option>Fırsat Manuel</option><option>Panel Manuel</option><option>Orijinal MT5</option><option>HMA Bot</option><option>Web Panel</option></select>
                   <label style="font-size:0.82rem;color:var(--text-2);cursor:pointer;display:flex;align-items:center;gap:8px;"><input type="checkbox" id="showAllClosedChk" onchange="renderClosedTable()" /> Tüm semboller</label>
                   <button type="button" class="sm" onclick="exportClosedCsv()">CSV indir</button>
                 </div>
@@ -704,6 +727,65 @@
 
   <!-- Bildirim ve onay penceresi -->
   <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+  <div id="acctModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="acctTitle" onclick="if(event.target===this) closeAccountModal()">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 id="acctTitle" style="font-size:1.05rem;">Hesap ve kullanıcılar</h3>
+        <button class="toast-close" onclick="closeAccountModal()" aria-label="Kapat">&times;</button>
+      </div>
+      <div class="muted" id="acctWho"></div>
+      <div class="seg acct-tabs" role="tablist">
+        <button class="seg-btn" type="button" data-pane="mt5" onclick="acctTab('mt5')" data-admin>MT5 Hesabı</button>
+        <button class="seg-btn" type="button" data-pane="pw" onclick="acctTab('pw')">Şifrem</button>
+        <button class="seg-btn" type="button" data-pane="users" onclick="acctTab('users')" data-admin>Kullanıcılar</button>
+      </div>
+
+      <section class="acct-pane" id="pane-mt5">
+        <div class="acct-section-title">Kayıtlı hesaplar</div>
+        <div class="acct-list" id="mt5List"></div>
+        <div class="acct-section-title">Başka hesaba geç</div>
+        <form id="mt5Form" autocomplete="off">
+          <div class="field-row">
+            <div class="field"><label for="mt5Login">Hesap numarası</label><input id="mt5Login" type="number" min="1" required /></div>
+            <div class="field"><label for="mt5Server">Sunucu</label><input id="mt5Server" type="text" placeholder="Tickmill-Demo" required /></div>
+          </div>
+          <div class="field"><label for="mt5Pass">MT5 şifresi</label><input id="mt5Pass" type="password" autocomplete="new-password" required /></div>
+          <div class="field"><label for="mt5Label">Ad (isteğe bağlı)</label><input id="mt5Label" type="text" maxlength="40" placeholder="Örn. Ana demo" /></div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:12px;"><input id="mt5Save" type="checkbox" checked /> Hesabı kaydet (tekrar geçişte şifre sorulmaz)</label>
+          <button class="primary block" type="submit" id="mt5Submit">Bu hesaba geç</button>
+          <div class="field-hint">Geçişte otopilot kapatılır; yeni hesapta kendin açarsın.</div>
+          <div class="acct-msg" id="mt5Msg"></div>
+        </form>
+      </section>
+
+      <section class="acct-pane" id="pane-pw">
+        <form id="pwForm">
+          <input type="text" autocomplete="username" id="pwUser" hidden />
+          <div class="field"><label for="pwCur">Mevcut şifre</label><input id="pwCur" type="password" autocomplete="current-password" required /></div>
+          <div class="field"><label for="pwNew">Yeni şifre</label><input id="pwNew" type="password" autocomplete="new-password" minlength="8" required /><div class="field-hint">En az 8 karakter.</div></div>
+          <div class="field"><label for="pwNew2">Yeni şifre (tekrar)</label><input id="pwNew2" type="password" autocomplete="new-password" minlength="8" required /></div>
+          <button class="primary block" type="submit">Şifreyi değiştir</button>
+          <div class="field-hint">Diğer tarayıcılardaki oturumların kapanır.</div>
+          <div class="acct-msg" id="pwMsg"></div>
+        </form>
+      </section>
+
+      <section class="acct-pane" id="pane-users">
+        <div class="acct-section-title">Kullanıcılar</div>
+        <div class="acct-list" id="userList"></div>
+        <div class="acct-section-title">Yeni kullanıcı</div>
+        <form id="userForm" autocomplete="off">
+          <div class="field-row">
+            <div class="field"><label for="uName">Kullanıcı adı</label><input id="uName" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]+" required /></div>
+            <div class="field"><label for="uRole">Rol</label><select id="uRole"><option value="user">Kullanıcı</option><option value="admin">Yönetici</option></select></div>
+          </div>
+          <div class="field"><label for="uPass">Şifre</label><input id="uPass" type="password" autocomplete="new-password" minlength="8" required /><div class="field-hint">Kullanıcı: işlem ve analiz. Yönetici: ayrıca MT5 hesabı ve kullanıcı yönetimi.</div></div>
+          <button class="primary block" type="submit">Kullanıcı oluştur</button>
+          <div class="acct-msg" id="userMsg"></div>
+        </form>
+      </section>
+    </div>
+  </div>
   <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" onclick="if(event.target===this) closeModal(false)">
     <div class="modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -836,13 +918,13 @@
       $("confirmModal").classList.remove("open");
       if (modalResolver) { const r = modalResolver; modalResolver = null; r(res); }
     };
-    document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(false); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(false); closeAccountModal(); } });
 
     const fmt = (n) => (n >= 0 ? "+" : "") + Number(n).toFixed(2);
     const cls = (n) => (n > 0 ? "pos" : n < 0 ? "neg" : "");
     const srcBadge = (src) => {
       const s = src || "Orijinal MT5";
-      const c = s === "MevO" ? "src-mevo" : s === "HMA Bot" ? "src-hma" : s === "Web Panel" ? "src-web" : "src-mt5";
+      const c = { "MevO": "src-mevo", "Fırsat Manuel": "src-opp", "Panel Manuel": "src-man", "HMA Bot": "src-hma", "Web Panel": "src-web" }[s] || "src-mt5";
       return `<span class="src-badge ${c}">${s}</span>`;
     };
     const exitBadge = (t) => {
@@ -1494,6 +1576,122 @@
     });
     $("chatInput").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; });
 
+    /* Account, password and users */
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    let me = { username: "", role: "user", role_label: "" }, lastAccount = null;
+    const jsonPost = (url, body, method = "POST") => api(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    function acctMsg(id, type, text) { const el = $(id); el.className = `acct-msg ${type}`; el.textContent = text || ""; }
+
+    async function loadMe() {
+      try { me = await api("/api/me"); } catch (_) { return; }
+      $("whoAmI").textContent = `${me.username} · ${me.role_label}`;
+    }
+    window.openAccountModal = async () => {
+      await loadMe();
+      const admin = me.role === "admin";
+      document.querySelectorAll("#acctModal [data-admin]").forEach(b => { b.hidden = !admin; });
+      $("acctWho").textContent = `Giriş yapan: ${me.username} (${me.role_label})`;
+      $("pwUser").value = me.username;
+      $("acctModal").classList.add("open");
+      acctTab(admin ? "mt5" : "pw");
+    };
+    window.closeAccountModal = () => $("acctModal").classList.remove("open");
+    window.acctTab = (name) => {
+      document.querySelectorAll("#acctModal .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.pane === name));
+      document.querySelectorAll("#acctModal .acct-pane").forEach(p => p.classList.toggle("active", p.id === `pane-${name}`));
+      if (name === "mt5") loadMt5Accounts();
+      if (name === "users") loadUsers();
+    };
+
+    async function loadMt5Accounts() {
+      try {
+        const r = await api("/api/mt5/accounts");
+        const cur = lastAccount || r.current || {};
+        const rows = r.accounts.map(a => {
+          const isCur = Number(a.login) === Number(cur.login) && a.server === cur.server;
+          return `<div class="acct-row ${isCur ? "current" : ""}">
+            <div class="grow"><div class="t">${esc(a.label || a.login)}</div><div class="s">${esc(a.login)} · ${esc(a.server)}</div></div>
+            ${isCur ? '<span class="pill-mini">Aktif</span>'
+                    : `<button class="sm primary" type="button" onclick="switchSaved(${Number(a.login)}, '${esc(a.server)}')">Geç</button>`}
+            <button class="sm" type="button" onclick="deleteSaved(${Number(a.login)}, '${esc(a.server)}')" aria-label="Kaydı sil">Sil</button>
+          </div>`;
+        });
+        if (cur.login && !r.accounts.some(a => Number(a.login) === Number(cur.login) && a.server === cur.server)) {
+          rows.unshift(`<div class="acct-row current"><div class="grow"><div class="t">${esc(cur.login)}</div><div class="s">${esc(cur.server)} · kayıtlı değil</div></div><span class="pill-mini">Aktif</span></div>`);
+        }
+        $("mt5List").innerHTML = rows.join("") || '<div class="empty" style="padding:14px;">Kayıtlı hesap yok.</div>';
+      } catch (e) { $("mt5List").innerHTML = `<div class="acct-msg err">${esc(humanizeError(e.message))}</div>`; }
+    }
+    async function doSwitch(body) {
+      const ok = await confirmSwitch(body.login, body.server);
+      if (!ok) return;
+      $("mt5Submit").disabled = true; acctMsg("mt5Msg", "", "MT5 hesabına giriş yapılıyor…");
+      try {
+        const r = await jsonPost("/api/mt5/accounts/switch", body);
+        lastAccount = r.account;
+        const kind = { 0: "Demo", 1: "Yarışma", 2: "Gerçek" }[r.account.trade_mode] || "";
+        acctMsg("mt5Msg", "ok", `${r.account.login} · ${r.account.server} (${kind}) hesabına geçildi.` + (r.autopilot_disabled ? " Otopilot kapatıldı." : ""));
+        $("mt5Pass").value = "";
+        showOk(`MT5 hesabı değişti: ${r.account.login}`);
+        loadMt5Accounts(); loadDashboard(false);
+      } catch (e) { acctMsg("mt5Msg", "err", humanizeError(e.message)); }
+      finally { $("mt5Submit").disabled = false; }
+    }
+    function confirmSwitch(login, server) {
+      // Native confirm keeps the account modal open underneath (the shared confirm modal is single-use).
+      return Promise.resolve(window.confirm(`${login} · ${server} hesabına geçilsin mi?\n\nOtopilot açıksa kapatılır. Açık pozisyonlar mevcut hesapta kalır.`));
+    }
+    window.switchSaved = (login, server) => doSwitch({ login, server, password: "", save: true });
+    window.deleteSaved = async (login, server) => {
+      if (!window.confirm(`${login} · ${server} kaydı silinsin mi? (MT5 hesabın etkilenmez, yalnız panelden kaldırılır)`)) return;
+      try { await api(`/api/mt5/accounts/${login}?server=${encodeURIComponent(server)}`, { method: "DELETE" }); loadMt5Accounts(); }
+      catch (e) { showErr(e.message); }
+    };
+    $("mt5Form").onsubmit = (e) => {
+      e.preventDefault();
+      doSwitch({ login: Number($("mt5Login").value), server: $("mt5Server").value.trim(), password: $("mt5Pass").value,
+                 label: $("mt5Label").value.trim(), save: $("mt5Save").checked });
+    };
+
+    $("pwForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if ($("pwNew").value !== $("pwNew2").value) { acctMsg("pwMsg", "err", "Yeni şifreler aynı değil."); return; }
+      try {
+        await jsonPost("/api/me/password", { current_password: $("pwCur").value, new_password: $("pwNew").value });
+        $("pwForm").reset(); acctMsg("pwMsg", "ok", "Şifre değiştirildi.");
+      } catch (err) { acctMsg("pwMsg", "err", humanizeError(err.message)); }
+    };
+
+    async function loadUsers() {
+      try {
+        const r = await api("/api/users");
+        $("userList").innerHTML = r.users.map(u => `<div class="acct-row ${u.username === me.username ? "current" : ""}">
+            <div class="grow"><div class="t">${esc(u.username)}${u.username === me.username ? " (sen)" : ""}</div><div class="s">${esc(u.role_label)} · ${esc(u.created_at)}</div></div>
+            <button class="sm" type="button" onclick="resetUserPw('${esc(u.username)}')">Şifre</button>
+            ${u.username === me.username ? "" : `<button class="sm" type="button" onclick="deleteUser('${esc(u.username)}')">Sil</button>`}
+          </div>`).join("");
+      } catch (e) { $("userList").innerHTML = `<div class="acct-msg err">${esc(humanizeError(e.message))}</div>`; }
+    }
+    $("userForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await jsonPost("/api/users", { username: $("uName").value.trim(), password: $("uPass").value, role: $("uRole").value });
+        acctMsg("userMsg", "ok", `${$("uName").value.trim()} oluşturuldu.`); $("userForm").reset(); loadUsers();
+      } catch (err) { acctMsg("userMsg", "err", humanizeError(err.message)); }
+    };
+    window.resetUserPw = async (name) => {
+      const pw = window.prompt(`${name} için yeni şifre (en az 8 karakter):`);
+      if (!pw) return;
+      try { await jsonPost(`/api/users/${encodeURIComponent(name)}/password`, { password: pw }); acctMsg("userMsg", "ok", `${name} şifresi değiştirildi.`); }
+      catch (err) { acctMsg("userMsg", "err", humanizeError(err.message)); }
+    };
+    window.deleteUser = async (name) => {
+      if (!window.confirm(`${name} kullanıcısı silinsin mi?`)) return;
+      try { await api(`/api/users/${encodeURIComponent(name)}`, { method: "DELETE" }); loadUsers(); }
+      catch (err) { acctMsg("userMsg", "err", humanizeError(err.message)); }
+    };
+
+    loadMe();
     loadDashboard(false);
     setInterval(() => {
       if (!document.hidden && !$("confirmModal").classList.contains("open")) loadDashboard(true);

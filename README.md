@@ -16,6 +16,13 @@ işlem açar.
   bağımsız teknik görüş.
 - **Otopilot:** Seçilen risk moduna göre yüksek güvenli fırsatlarda otomatik işlem; günlük zarar sınırında kendini
   kapatır.
+- **İşlem kaynağı rozetleri:** `MevO` (otopilotun açtığı, sarı-turuncu), `Fırsat Manuel` (fırsat kartından elle
+  açılan), `Panel Manuel` (emir formundan), `Orijinal MT5` (terminalden).
+- **Hesap ve kullanıcılar:** Kenar çubuğundaki MT5 hesabı kartına tıkla:
+  - **MT5 Hesabı** (yönetici): kayıtlı hesaplar arasında tek tıkla geçiş, yeni hesap ekleme. Geçişte otopilot kapanır.
+  - **Şifrem:** kendi şifreni değiştir; diğer tarayıcılardaki oturumların kapanır.
+  - **Kullanıcılar** (yönetici): kullanıcı oluşturma, şifre sıfırlama, silme. Roller: Kullanıcı (işlem ve analiz),
+    Yönetici (ayrıca MT5 hesabı ve kullanıcı yönetimi).
 
 ## Risk modları
 | Mod | Lot | En fazla lot | En fazla pozisyon | Günlük zarar sınırı | En düşük güven | Zaman dilimleri |
@@ -30,7 +37,9 @@ Değerler moddan sonra panelde ayrıca değiştirilebilir.
 
 ## Kurulum
 1. `.env.example` dosyasını `.env` olarak kopyala ve doldur:
-   - `DASHBOARD_USER`, `DASHBOARD_PASSWORD`: panel girişi (şifre zorunlu).
+   - `DASHBOARD_USER`, `DASHBOARD_PASSWORD`: ilk yönetici hesabı (yalnız ilk açılışta oluşturulur; sonra şifre
+     panelden değiştirilir). Şifreni unutursan `DASHBOARD_RESET_PASSWORD=1` ile bir kez başlat: bu kullanıcının
+     şifresi `DASHBOARD_PASSWORD` değerine döner. Sonra değişkeni kaldır.
    - `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER`: MT5 hesabı.
    - `VNC_PASSWORD`: MT5 konteynerinin masaüstü şifresi.
    - `DEEPSEEK_API_KEY`: MevO koç ve fırsat taraması için.
@@ -66,6 +75,9 @@ python -m pytest -q
 
 ## Güvenlik
 - Panel şifresiz açılmaz; 5 hatalı girişte o adres 5 dakika kilitlenir. Oturum çerezi 30 gün geçerlidir.
+- Kullanıcı şifreleri PBKDF2-SHA256 ile saklanır. Şifre değişince o kullanıcının eski oturumları geçersiz olur.
+- Kayıtlı MT5 hesap şifreleri `coach.db` içinde düz metin tutulur (yeniden giriş için gerekir); bu dosyayı ve
+  `/config` birimini koru. API hiçbir yanıtta MT5 şifresi döndürmez.
 - MT5 köprüsü ve panel yalnız `127.0.0.1` üzerinden yayınlanır; dışarıya HTTPS ters proxy (Dokploy/traefik)
   ile açılır.
 - `.env` ve `coach.db` depoya eklenmez.

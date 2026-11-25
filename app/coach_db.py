@@ -1,14 +1,19 @@
 """Lightweight SQLite persistence for MevO memory, autopilot settings, and logs."""
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
 TR_TZ = timezone(timedelta(hours=3))
+PBKDF2_ROUNDS = 200_000
 
 
 def _default_db_path() -> str:
@@ -144,6 +149,21 @@ class CoachDB:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS users (
+                    username TEXT PRIMARY KEY,
+                    pw_hash TEXT NOT NULL,
+                    salt TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    pw_changed_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS mt5_accounts (
+                    login INTEGER NOT NULL,
+                    server TEXT NOT NULL,
+                    password TEXT NOT NULL,
+                    label TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (login, server)
+                );
                 CREATE TABLE IF NOT EXISTS bot_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     level TEXT NOT NULL,
@@ -252,3 +272,106 @@ class CoachDB:
                 (limit,),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------ panel users
+    @staticmethod
+    def _hash_pw(password: str, salt: str) -> str:
+        return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), PBKDF2_ROUNDS).hex()
+
+    def count_users(self) -> int:
+        with self._lock, closing(self._connect()) as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+
+    def get_user(self, username: str) -> Dict[str, Any] | None:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+            return dict(row) if row else None
+
+    def list_users(self) -> List[Dict[str, Any]]:
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute("SELECT username, role, created_at FROM users ORDER BY username").fetchall()
+            return [dict(r) for r in rows]
+
+    def create_user(self, username: str, password: str, role: str) -> None:
+        salt = secrets.token_hex(16)
+        now = datetime.now(TR_TZ).strftime("%Y-%m-%d %H:%M TR")
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute(
+                "INSERT INTO users (username, pw_hash, salt, role, created_at, pw_changed_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (username, self._hash_pw(password, salt), salt, role, now, time.time()),
+            )
+            conn.commit()
+
+    def set_password(self, username: str, password: str) -> None:
+        salt = secrets.token_hex(16)
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute(
+                "UPDATE users SET pw_hash = ?, salt = ?, pw_changed_at = ? WHERE username = ?",
+                (self._hash_pw(password, salt), salt, time.time(), username),
+            )
+            conn.commit()
+
+    def delete_user(self, username: str) -> None:
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("DELETE FROM users WHERE username = ?", (username,))
+            conn.commit()
+
+    def check_password(self, username: str, password: str) -> Dict[str, Any] | None:
+        user = self.get_user(username)
+        if user and hmac.compare_digest(self._hash_pw(password, user["salt"]), user["pw_hash"]):
+            return user
+        if not user:
+            self._hash_pw(password, "00" * 16)   # same work for unknown users (no timing hint)
+        return None
+
+    def session_secret(self) -> bytes:
+        """Random per-installation signing key for session cookies (created once, kept in the DB)."""
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute("SELECT value FROM kv_settings WHERE key = 'session_secret'").fetchone()
+            if row:
+                return bytes.fromhex(row["value"])
+            value = secrets.token_hex(32)
+            conn.execute("INSERT INTO kv_settings (key, value) VALUES ('session_secret', ?)", (value,))
+            conn.commit()
+            return bytes.fromhex(value)
+
+    # ------------------------------------------------------------------ MT5 accounts
+    def list_mt5_accounts(self) -> List[Dict[str, Any]]:
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute("SELECT login, server, label FROM mt5_accounts ORDER BY label, login").fetchall()
+            return [dict(r) for r in rows]
+
+    def get_mt5_account(self, login: int, server: str) -> Dict[str, Any] | None:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM mt5_accounts WHERE login = ? AND server = ?", (int(login), server)).fetchone()
+            return dict(row) if row else None
+
+    def save_mt5_account(self, login: int, server: str, password: str, label: str = "") -> None:
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute(
+                "INSERT INTO mt5_accounts (login, server, password, label) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(login, server) DO UPDATE SET password = excluded.password, label = excluded.label",
+                (int(login), server, password, label),
+            )
+            conn.commit()
+
+    def delete_mt5_account(self, login: int, server: str) -> None:
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("DELETE FROM mt5_accounts WHERE login = ? AND server = ?", (int(login), server))
+            conn.commit()
+
+    def get_kv(self, key: str) -> Any:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute("SELECT value FROM kv_settings WHERE key = ?", (key,)).fetchone()
+            return json.loads(row["value"]) if row else None
+
+    def set_kv(self, key: str, value: Any) -> None:
+        with self._lock, closing(self._connect()) as conn:
+            if value is None:
+                conn.execute("DELETE FROM kv_settings WHERE key = ?", (key,))
+            else:
+                conn.execute(
+                    "INSERT INTO kv_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (key, json.dumps(value, ensure_ascii=False)),
+                )
+            conn.commit()

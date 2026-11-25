@@ -9,7 +9,12 @@ from typing import Any, Dict, List
 def trade_source(magic: int, comment: str) -> str:
     c = (comment or "").lower()
     if magic in (202611, 123462) or "mevo" in c:
-        return "MevO"
+        # Same magic for all panel orders; the order comment says who opened it.
+        if "firsat" in c:                       # opportunity card: "MevO Firsat"
+            return "Fırsat Manuel"
+        if "manuel" in c or "panel" in c:       # order form: "MevO Manuel" / "MevO Panel"
+            return "Panel Manuel"
+        return "MevO"                           # autopilot: "MevO Auto"
     if magic == 123461 or "hma" in c:
         return "HMA Bot"
     if magic == 123460:
@@ -99,7 +104,8 @@ def analyze_snapshot(snapshot: Dict[str, Any], window_days: int | None = None) -
 
         closed_trades.append({
             "position_id": pid,
-            "source": trade_source(magic, comment_txt),
+            # Who opened it: the opening deal's comment ("MevO Auto", "MevO Firsat"...), not "MevO Close" / "[sl ...]".
+            "source": trade_source(magic, open_deal.get("comment") or comment_txt),
             "magic": magic,
             "symbol": open_deal["symbol"],
             "direction": direction,
