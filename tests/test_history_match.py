@@ -111,3 +111,9 @@ def test_scan_due_follows_enabled_or_auto_scan():
     assert due({"enabled": True, "auto_scan": False}, False, 900, 900) is True      # a running autopilot always scans
     assert due({"enabled": True}, True, 0, 900) is True                             # forced scan
     assert due({"enabled": False, "auto_scan": False}, True, 0, 900) is False
+
+
+def test_log_says_why_an_opportunity_was_not_opened(run_autopilot, tmp_path):
+    conn, res = run_autopilot(history_auto=False)            # 40 % < 75 %, setting off
+    db = CoachDB(str(tmp_path / "cFalse40.db"))
+    assert any("güven %40 < %75" in l["message"] for l in db.list_logs(25))

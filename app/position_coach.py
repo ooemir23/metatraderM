@@ -159,6 +159,7 @@ def evaluate_open_positions(
             "net_profit": net_pnl,
             "r_multiple": r_mult,
             "age_min": age_min,
+            "open_time": int(p.get("time", 0)),   # broker clock seconds, as MT5 shows it
             "status": status,
             "severity": severity,
             "headline": headline,

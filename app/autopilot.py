@@ -162,6 +162,7 @@ class MevOAutopilot:
             self.last_scan_at = now_tr_str()
 
             actions_taken: List[str] = []
+            skipped: List[str] = []
             if execute_trades and cfg.get("enabled"):
                 today_pnl = compute_today_pnl(snap)  # Full account daily PnL for risk safety!
                 daily_limit = float(cfg.get("daily_loss_limit", 500.0))
@@ -178,18 +179,26 @@ class MevOAutopilot:
                     min_conf = int(cfg.get("min_confidence", 75))
                     lot = min(float(cfg.get("lot_size", 0.05)), float(cfg.get("max_lot", 0.20)))
 
+                    skipped: List[str] = []   # why a BUY/SELL opportunity did not open: shown in the log
                     for opp in opps:
-                        if not opp.get("market_open", True):
-                            continue
                         if opp["action"] not in ("BUY", "SELL"):
+                            continue
+                        if not opp.get("market_open", True):
+                            skipped.append(f"{opp['symbol']}: piyasa kapalı")
                             continue
                         by_history = history_allows(opp, cfg)
                         if opp["confidence"] < min_conf and not by_history:
+                            h = opp.get("history") or {}
+                            extra = ""
+                            if cfg.get("history_auto"):
+                                extra = f"; geçmiş: {h.get('similar', 0)} benzer işlem, yeterli değil" if h else "; geçmiş verisi yok"
+                            skipped.append(f"{opp['symbol']}: güven %{opp['confidence']} < %{min_conf}{extra}")
                             continue
                         if opp["symbol"] in open_symbols:
+                            skipped.append(f"{opp['symbol']}: bu sembolde zaten açık MevO pozisyonu var")
                             continue
                         if len(mevo_open) >= max_pos:
-                            self.db.add_log("INFO", f"Maksimum açık pozisyon sınırına ({max_pos}) ulaşıldı.")
+                            skipped.append(f"{opp['symbol']}: maksimum açık pozisyon sınırı ({max_pos}) dolu")
                             break
                         res = self.connector.place_order(
                             symbol=opp["symbol"],
@@ -217,6 +226,9 @@ class MevOAutopilot:
                             msg = f"OTOPİLOT HATA ({opp['symbol']} {opp['action']}): {res.get('error')}"
                             self.db.add_log("ERROR", msg)
                             actions_taken.append(msg)
+
+            if execute_trades and cfg.get("enabled") and skipped:
+                self.db.add_log("INFO", "Otopilot fırsatı açmadı · " + " | ".join(skipped))
 
             return {
                 "ok": True,

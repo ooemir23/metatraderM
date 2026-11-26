@@ -222,8 +222,11 @@
 
     /* Sayfalar */
     .chart-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .chart-wrap:fullscreen { background: #000; padding: 10px; overflow: auto; }
-    .chart-wrap:fullscreen .chart-box { height: calc(100vh - 380px); }
+    .stack:fullscreen { background: var(--bg); padding: 10px; overflow: auto; }
+    .stack:fullscreen .chart-box { height: 58vh; max-height: none; }
+    .chart-grip { height: 12px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
+    .chart-grip i { width: 46px; height: 4px; border-radius: 4px; background: var(--border-strong); }
+    .chart-grip:hover i, .chart-grip.drag i { background: var(--accent); }
     .chart-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 8px; }
     .chart-ind { position: relative; }
     .chart-ind summary { cursor: pointer; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-3); font-weight: 700; font-size: 0.84rem; list-style: none; }
@@ -235,7 +238,7 @@
     #chTfs .seg-btn { padding: 6px 10px; font-size: 0.8rem; }
     /* MT5 look: black chart, info block + one-click panel top-left */
     .chart-stage { position: relative; background: #000; border: 1px solid #3a3a3a; }
-    .chart-box { width: 100%; height: min(60vh, 640px); min-height: 380px; }
+    .chart-box { width: 100%; height: min(60vh, 640px); min-height: 260px; }
     .ch-info { position: absolute; left: 8px; top: 6px; z-index: 5; pointer-events: none; font-family: Tahoma, Arial, sans-serif; font-size: 12px; color: #fff; }
     .ch-title { font-weight: 700; } .ch-ohlc { color: #fff; font-variant-numeric: tabular-nums; }
     .ch-inds { color: #cfcfcf; font-variant-numeric: tabular-nums; margin-top: 2px; }
@@ -656,7 +659,7 @@
       <main>
         <!-- SEKME 1: İŞLEM & POZİSYONLAR -->
         <section id="view-trade" class="view active">
-          <div class="stack">
+          <div class="stack" id="tradeStack">
             <!-- Grafik (MT5 görünümü, tek tık işlem paneli ve sağ tık menüsü ile) -->
           <div id="chWrap" class="chart-wrap">
             <div class="card chart-main">
@@ -694,6 +697,7 @@
                   </div>
                 </div>
               </div>
+              <div id="chGrip" class="chart-grip" title="Yüksekliği ayarlamak için sürükleyin" aria-label="Grafik yüksekliği"><i></i></div>
             </div>
           </div>
           <div id="chMenu" class="ch-menu" hidden></div>
@@ -1281,7 +1285,7 @@
                 <strong style="font-size:0.95rem;">${it.symbol}</strong>
                 <span class="badge b-${it.direction}">${it.direction} ${it.volume}</span>
                 ${outTag}
-                <span class="pos-prices">#${it.ticket} · Giriş: <b>${it.price_open}</b> → Güncel: <b>${it.price_current}</b> · SL: <b>${it.sl || 'YOK'}</b> · TP: <b>${it.tp || 'YOK'}</b> · ${it.age_min}dk</span>
+                <span class="pos-prices">#${it.ticket} · ${it.open_time ? "Açılış: " + trTime(it.open_time).slice(0, 16) + " · " : ""}Giriş: <b>${it.price_open}</b> → Güncel: <b>${it.price_current}</b> · SL: <b>${it.sl || 'YOK'}</b> · TP: <b>${it.tp || 'YOK'}</b> · ${it.age_min}dk</span>
               </div>
               <div class="pos-pnl ${cls(it.net_profit)}">${fmt(it.net_profit)} ${curCode()}<span class="muted" style="font-size:0.78rem;font-weight:500;">${rTxt}</span></div>
             </div>
@@ -2293,7 +2297,31 @@
     $("chNew").onclick = () => chNewOrder("BUY");
     $("ocLot").onchange = () => { try { localStorage.setItem("mevo_chart_lot", $("ocLot").value); } catch (x) {} };
     try { $("ocLot").value = localStorage.getItem("mevo_chart_lot") || 0.05; } catch (x) {}
-    $("chFull").onclick = () => { const w = $("chWrap"); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen(); };
+    /* Fullscreen shows the chart AND the open/closed positions below it. The confirm dialog and toasts live outside the
+       fullscreen element, so they are moved into it while it is on (otherwise orders would wait on an invisible dialog). */
+    $("chFull").onclick = () => { const w = $("tradeStack"); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen(); };
+    const hKey = () => document.fullscreenElement ? "mevo_chart_h_fs" : "mevo_chart_h";
+    function applyChartHeight() {
+      let h = null; try { h = Number(localStorage.getItem(hKey())) || null; } catch (e) {}
+      $("chBox").style.height = h ? `${h}px` : "";
+    }
+    document.addEventListener("fullscreenchange", () => {
+      const host = document.fullscreenElement && document.fullscreenElement.id === "tradeStack" ? document.fullscreenElement : document.body;
+      ["confirmModal", "toastWrap"].forEach(id => host.appendChild($(id)));
+      applyChartHeight();
+    });
+    applyChartHeight();
+    /* drag the bar under the chart to make it taller / shorter (remembered separately for normal and fullscreen) */
+    $("chGrip").addEventListener("pointerdown", (e) => {
+      const grip = $("chGrip"), box = $("chBox"), y0 = e.clientY, h0 = box.getBoundingClientRect().height;
+      grip.setPointerCapture(e.pointerId); grip.classList.add("drag");
+      const move = (ev) => { box.style.height = `${Math.max(260, Math.min(2000, Math.round(h0 + ev.clientY - y0)))}px`; };
+      const up = () => {
+        grip.classList.remove("drag"); grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up);
+        try { localStorage.setItem(hKey(), parseInt(box.style.height, 10)); } catch (x) {}
+      };
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+    });
     if ($("trBody")) $("trBody").onclick = (e) => {
       const x = e.target.closest("[data-close]");
       if (x) { closePos(Number(x.dataset.close), x.dataset.sym, Number(x.dataset.vol)); return; }
