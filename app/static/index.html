@@ -541,6 +541,9 @@
     .tool-row .icon-btn { padding: 7px 4px; font-size: 0.74rem; gap: 5px; }
     .tool-row .icon-btn .i { width: 15px; height: 15px; }
     .hist { font-size: 0.8rem; margin-top: 6px; color: var(--text-2); }
+    .kpi-link { cursor: pointer; transition: background .15s; }
+    .kpi-link:hover { background: var(--surface-2); }
+    .kpi-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 </style>
 </head>
 <body class="loading">
@@ -632,7 +635,7 @@
       <section class="kpis" aria-label="Hesap özeti">
         <div class="kpi"><div class="k">Bakiye</div><strong id="topBalance" class="sens">-</strong></div>
         <div class="kpi"><div class="k">Özsermaye</div><strong id="topEquity" class="sens">-</strong></div>
-        <div class="kpi"><div class="k">Açık K/Z</div><strong id="topOpenPnl" class="sens">-</strong></div>
+        <div class="kpi kpi-link" role="button" tabindex="0" title="Açık pozisyonları göster" onclick="goOpenPositions()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();goOpenPositions();}"><div class="k">Açık K/Z</div><strong id="topOpenPnl" class="sens">-</strong></div>
         <div class="kpi"><div class="k">Bugün</div><strong id="topTodayPnl" class="sens">-</strong></div>
         <div class="kpi" id="lossKpi"><div class="k">Günlük zarar limiti</div><strong id="lossTxt" class="sens">-</strong><div class="bar" aria-hidden="true"><i id="lossBar"></i></div></div>
         <div class="kpi wide ap-kpi" role="button" tabindex="0" title="Otopilot ve risk ayarlarına git" onclick="goAutopilot()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();goAutopilot();}"><div class="k">Otopilot</div><div style="display:flex;align-items:center;gap:8px;"><strong id="topApState" class="muted">KAPALI</strong><button id="apQuickStop" class="sm amber" type="button" hidden onclick="event.stopPropagation(); stopAutopilot()">Durdur</button></div><div id="topApMode" class="ap-mode"></div></div>
@@ -1832,6 +1835,10 @@
 
     /* Navigation shortcuts */
     function flashCard(el) { if (!el) return; el.scrollIntoView({ block: "start" }); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+    window.goOpenPositions = () => {
+      switchView("trade"); switchPos("open");
+      setTimeout(() => { const el = $("posTabOpen"); el.scrollIntoView({ behavior: "smooth", block: "start" }); flashCard(el.closest(".card")); }, 60);
+    };
     window.goAutopilot = () => { switchView("opp"); setTimeout(() => flashCard($("apCard")), 60); };
     window.goOpportunities = () => { switchView("opp"); setTimeout(() => flashCard($("oppList").closest(".card")), 60); };
 
