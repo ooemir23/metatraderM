@@ -672,6 +672,7 @@
                     <label><input type="checkbox" data-ind="ema20" checked> EMA (20)</label>
                     <label><input type="checkbox" data-ind="ema50" checked> EMA (50)</label>
                     <label><input type="checkbox" data-ind="ema200"> EMA (200)</label>
+                    <label><input type="checkbox" data-ind="hma" checked> HMA (21)</label>
                     <label><input type="checkbox" data-ind="vol"> Hacim</label>
                     <label><input type="checkbox" data-ind="rsi" checked> RSI (14)</label>
                     <label><input type="checkbox" data-ind="atr"> ATR (14)</label>
@@ -1976,8 +1977,8 @@
     const CH_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"];
     /* shortcut: MT5 default scheme colours from memory, not read from a terminal; compare with a real MT5 chart and edit here. */
     const MT5C = { bg: "#000000", text: "#d0d0d0", grid: "#2b2b2b", up: "#00ff00", down: "#ff0000", bid: "#ff5050", ask: "#e8a000", hl: "#e0b341",
-      ind: { ema20: "#ff0000", ema50: "#1e90ff", ema200: "#ff00ff", rsi: "#1e90ff", atr: "#20b2aa" } };
-    const IND_NAME = { ema20: "EMA (20)", ema50: "EMA (50)", ema200: "EMA (200)", rsi: "RSI (14)", atr: "ATR (14)" };
+      ind: { hma: "#ffd400", ema20: "#ff0000", ema50: "#1e90ff", ema200: "#ff00ff", rsi: "#1e90ff", atr: "#20b2aa" } };
+    const IND_NAME = { hma: "HMA (21)", ema20: "EMA (20)", ema50: "EMA (50)", ema200: "EMA (200)", rsi: "RSI (14)", atr: "ATR (14)" };
     const ch = { ask: null, bid: null, hl: [], q: null, chart: null, s: {}, lines: [], tf: "H1", symbol: "", on: false, last: 0, busy: false, full: 0, data: null, digits: 5, inds: {} };
     try { ch.inds = JSON.parse(localStorage.getItem("mevo_chart_inds") || "{}"); ch.tf = localStorage.getItem("mevo_chart_tf") || "H1"; } catch (e) {}
 
@@ -2009,7 +2010,7 @@
       const f = (n) => Number(n).toFixed(ch.digits);
       $("chTitle").textContent = `${ch.symbol},${ch.tf}`;
       $("chOhlc").textContent = `${f(bar.open)} ${f(bar.high)} ${f(bar.low)} ${f(bar.close)}`;
-      $("chInds").innerHTML = ["ema20", "ema50", "ema200", "rsi", "atr"].filter(k => ch.s[k]).map(k => {
+      $("chInds").innerHTML = ["hma", "ema20", "ema50", "ema200", "rsi", "atr"].filter(k => ch.s[k]).map(k => {
         const d = param && param.time ? param.seriesData.get(ch.s[k]) : null;
         const val = d ? d.value : ((ch.data[k] || []).slice(-1)[0] || [])[1];
         return val === undefined ? "" : `<div style="color:${MT5C.ind[k]}">${IND_NAME[k]} ${Number(val).toFixed(k === "rsi" ? 2 : ch.digits)}</div>`;
@@ -2034,7 +2035,7 @@
       ch.s.candle.setData(d.candles.map(c => ({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] })));
       ch.last = d.candles.length ? d.candles[d.candles.length - 1][0] : 0;
 
-      const wantLine = { ema20: [MT5C.ind.ema20, 1], ema50: [MT5C.ind.ema50, 1], ema200: [MT5C.ind.ema200, 2] };
+      const wantLine = { hma: [MT5C.ind.hma, 2], ema20: [MT5C.ind.ema20, 1], ema50: [MT5C.ind.ema50, 1], ema200: [MT5C.ind.ema200, 2] };
       Object.entries(wantLine).forEach(([k, [color, w]]) => {
         const on = chOn(k, k !== "ema200");
         if (on && !ch.s[k]) ch.s[k] = ch.chart.addSeries(L.LineSeries, { color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmt }, 0);

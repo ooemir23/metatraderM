@@ -261,3 +261,17 @@ def test_trade_features_use_only_bars_closed_before_the_open_time():
     assert f['dist20'] == pytest.approx((closes[-1] - ref_ema(closes, 20)) / ref_atr(closed, 14), abs=0.001)
     assert f['trend'] == (1 if ref_ema(closes, 20) > ref_ema(closes, 50) else -1)
     assert json.loads(remote(m)['fetch_trade_features']([(8, 'X', rates[10]['time'])], 'M15'))['features'] == {}   # too little history
+
+
+def test_hma_series_matches_the_hull_definition():
+    closes = [r['close'] for r in bars(120, seed=9)]
+    def wma(window):                                         # independent: explicit weights newest = n
+        n = len(window)
+        return sum(v * (i + 1) for i, v in enumerate(window)) / (n * (n + 1) / 2)
+    n, half, root = 21, 10, 5
+    raw = [2 * wma(closes[i - half + 1:i + 1]) - wma(closes[i - n + 1:i + 1]) for i in range(n - 1, len(closes))]
+    want = wma(raw[-root:])
+    ns = remote(types.SimpleNamespace())
+    got = ns['_hma_series'](closes, n)
+    assert got[-1] == pytest.approx(want, rel=1e-12)
+    assert got[:n - 1 + root - 1] == [None] * (n - 1 + root - 1) and got[n - 1 + root - 1] is not None

@@ -330,6 +330,25 @@ def _ema_series(vals, period):
         out.append(e)
     return out
 
+def _lwma_series(vals, period):
+    # MT5 iMA MODE_LWMA: weights period..1, newest bar heaviest. None until a full window exists.
+    out, den = [None] * len(vals), period * (period + 1) / 2.0
+    for i in range(period - 1, len(vals)):
+        out[i] = sum(float(vals[i - k]) * (period - k) for k in range(period)) / den
+    return out
+
+def _hma_series(vals, period=21):
+    # Hull MA (not built into MT5; common custom-indicator definition): WMA(2*WMA(n/2) - WMA(n), sqrt(n)).
+    half, root = max(1, period // 2), max(1, int(round(period ** 0.5)))
+    a, b = _lwma_series(vals, half), _lwma_series(vals, period)
+    start = period - 1                                   # first bar where both inner averages exist
+    raw = [2.0 * a[i] - b[i] for i in range(start, len(vals))]
+    out = [None] * len(vals)
+    for i, v in enumerate(_lwma_series(raw, root)):
+        if v is not None:
+            out[start + i] = v
+    return out
+
 def _rsi_series(vals, period=14):
     out = [None] * len(vals)
     if len(vals) < period + 1:
@@ -392,7 +411,7 @@ def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server=""):
         "candles": [[times[i], float(rates[i]["open"]), float(rates[i]["high"]), float(rates[i]["low"]),
                      float(rates[i]["close"]), int(rates[i]["tick_volume"])] for i in range(cut, len(rates))],
         "ema20": line(_ema_series(closes, 20)), "ema50": line(_ema_series(closes, 50)),
-        "ema200": line(_ema_series(closes, 200)),
+        "ema200": line(_ema_series(closes, 200)), "hma": line(_hma_series(closes, 21)),
         "rsi": line(_rsi_series(closes, 14)), "atr": line(_atr_series(rates, 14)),
         "quote": _chart_quote(symbol),
     }, allow_nan=False)
