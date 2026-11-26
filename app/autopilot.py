@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 from app.ai_coach import scan_opportunities
 from app.analyzer import analyze_snapshot
 from app.coach_db import CoachDB
+from app.history_match import current_features, history_allows, similar_stats
 from app.mt5_connector import MEVO_MAGIC, MT5Connector
 
 TR_TZ = timezone(timedelta(hours=3))
@@ -45,6 +46,7 @@ class MevOAutopilot:
         self.last_scan_at: str = ""
         self._scan_lock = threading.Lock()
         self._closed_key: Any = None
+        self._feat_cache: Dict[Any, Any] = {}   # (account, tf, position_id) -> features or None; shortcut: lives until restart
 
     def _note_closed_markets(self, mkt: Dict[str, Any]) -> None:
         """Log why a symbol counted as closed (quote age, trade mode, broker clock), once per change."""
@@ -60,6 +62,29 @@ class MevOAutopilot:
             self._closed_key = key
             if note:
                 self.db.add_log("INFO", f"Piyasa kapalı sayıldı: {note}")
+
+    def _attach_history(self, opps: List[Dict[str, Any]], mkt: Dict[str, Any], analysis: Dict[str, Any],
+                        entry_tf: str, acc_key: str) -> None:
+        """Add opp["history"]: how the user's own similar past trades (same symbol and direction) ended."""
+        try:
+            market = {m["symbol"]: m for m in mkt.get("markets", [])}
+            syms = {o["symbol"] for o in opps if o["action"] in ("BUY", "SELL")}
+            trades = [t for t in analysis.get("recent_trades", []) if t["symbol"] in syms]
+            missing = [(t["position_id"], t["symbol"], t["open_ts"]) for t in trades
+                       if (acc_key, entry_tf, t["position_id"]) not in self._feat_cache]
+            if missing:
+                res = self.connector.fetch_trade_features(missing, entry_tf)
+                if res.get("ok"):
+                    for pid, _, _ in missing:
+                        self._feat_cache[(acc_key, entry_tf, pid)] = res["features"].get(str(pid))
+            past = [{"symbol": t["symbol"], "direction": t["direction"], "net_pnl": t["net_pnl"],
+                     "feat": self._feat_cache.get((acc_key, entry_tf, t["position_id"]))} for t in trades]
+            for o in opps:
+                feat = current_features((market.get(o["symbol"]) or {}).get("entry_candle", {}))
+                if o["action"] in ("BUY", "SELL") and feat:
+                    o["history"] = similar_stats(feat, o["symbol"], o["action"], past)
+        except Exception as exc:   # history is extra information: a failure must never break the scan
+            self.db.add_log("WARN", f"Geçmiş benzerlik hesabı atlandı: {exc}")
 
     def request_immediate_scan(self) -> None:
         self._wake.set()
@@ -126,6 +151,7 @@ class MevOAutopilot:
             risk_mode = str(cfg.get("risk_mode", "normal"))
             scan_res = scan_opportunities(mkt.get("markets", []), analysis, lessons, risk_mode=risk_mode)
             opps = scan_res.get("opportunities", [])
+            self._attach_history(opps, mkt, analysis, entry_tf, acc_key)
             self.last_opportunities = opps
             self.last_market_brief = scan_res.get("market_brief", "")
             self.last_scan_at = now_tr_str()
@@ -152,7 +178,8 @@ class MevOAutopilot:
                             continue
                         if opp["action"] not in ("BUY", "SELL"):
                             continue
-                        if opp["confidence"] < min_conf:
+                        by_history = history_allows(opp, cfg)
+                        if opp["confidence"] < min_conf and not by_history:
                             continue
                         if opp["symbol"] in open_symbols:
                             continue
@@ -169,9 +196,13 @@ class MevOAutopilot:
                             magic=MEVO_MAGIC,
                         )
                         if res.get("ok"):
+                            why = ""
+                            if by_history:
+                                h = opp["history"]
+                                why = f" · geçmişe benzer: {h['similar']} işlemin {h['wins']}'i kârlı"
                             msg = (
                                 f"OTOPİLOT AÇTI: {opp['symbol']} {opp['action']} {res['volume']} lot "
-                                f"@ {res['price']} (SL:{res['sl']} TP:{res['tp']}, güven:%{opp['confidence']})"
+                                f"@ {res['price']} (SL:{res['sl']} TP:{res['tp']}, güven:%{opp['confidence']}{why})"
                             )
                             self.db.add_log("TRADE", msg)
                             actions_taken.append(msg)

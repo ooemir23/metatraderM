@@ -540,6 +540,7 @@
     .tool-row { gap: 6px; }
     .tool-row .icon-btn { padding: 7px 4px; font-size: 0.74rem; gap: 5px; }
     .tool-row .icon-btn .i { width: 15px; height: 15px; }
+    .hist { font-size: 0.8rem; margin-top: 6px; color: var(--text-2); }
 </style>
 </head>
 <body class="loading">
@@ -788,6 +789,10 @@
                 <div class="field"><label for="apMaxPos">Maks. açık pozisyon</label><input id="apMaxPos" type="number" min="1" max="10" /></div>
                 <div class="field"><label for="apDailyLoss">Günlük zarar limiti</label><input id="apDailyLoss" type="number" step="10" /></div>
               </div>
+              <label class="switch-row" for="apHistAuto" title="Açıkken, geçmişteki benzer işlemlerinizin çoğu kârlıysa fırsat otomatik açılır">
+                <input id="apHistAuto" type="checkbox" />
+                <span>Geçmişte kârlı benzer fırsatta otomatik işlem aç <span class="muted" style="font-weight:500;">(en az 5 benzer işlemin %60'ı kârlıysa, min. güvene bakmadan)</span></span>
+              </label>
               <div class="field-row">
                 <div class="field"><label for="apMinConf">Min. güven (%)</label><input id="apMinConf" type="number" min="50" max="95" /></div>
                 <div class="field"><label for="apInterval">Tarama sıklığı (dk)</label><input id="apInterval" type="number" min="1" max="240" /></div>
@@ -1316,6 +1321,15 @@
       `).join("") || '<tr><td colspan="8" class="muted">Seçili dönemde kapalı pozisyon yok.</td></tr>';
     };
 
+    /* How the user's own similar past trades ended (same symbol and direction, similar RSI / EMA20 distance / trend) */
+    function histLine(o) {
+      const h = o.history;
+      if (!h) return "";
+      if (!h.similar) return '<div class="hist muted">Geçmiş: benzer işleminiz yok.</div>';
+      const few = h.similar < 5 ? " · az örnek" : "";
+      const tag = h.strong ? '<span class="badge b-BUY" style="margin-right:6px;">Geçmişe benzer</span>' : "";
+      return `<div class="hist">${tag}Geçmiş: ${h.similar} benzer işlem · ${h.wins} kârlı (%${h.win_rate}) · net <b class="${cls(h.net_pnl)}">${fmt(h.net_pnl)}</b>${few}</div>`;
+    }
     function renderOpportunities(opps, scanAt, brief) {
       if (scanAt) $("scanTime").textContent = `Son tarama: ${scanAt}`;
       const briefBox = $("marketBrief");
@@ -1341,6 +1355,7 @@
             </div>
             <div class="muted">Fiyat: <b>${o.entry}</b> · RSI(${o.entry_tf || 'M15'}/${o.trend_tf || 'H1'}): ${o.rsi_entry ?? '-'}/${o.rsi_trend ?? '-'}</div>
             ${o.action !== "WAIT" ? `<div class="muted" style="margin-top:3px;">SL: <b>${o.sl}</b> · TP: <b>${o.tp}</b></div>` : ""}
+            ${histLine(o)}
             <div class="opp-two">
               <div class="opp-why"><div class="opp-lbl">Karar gerekçesi</div>${o.reason}</div>
               ${o.independent_view ? `<div class="ind-box"><div class="opp-lbl">Bağımsız görüş</div>${o.independent_view}</div>` : ""}
@@ -1406,6 +1421,7 @@
         const activeId = document.activeElement ? document.activeElement.id : "";
         if (!silent || !activeId.startsWith("ap")) {
           $("apEnabled").checked = !!ap.enabled;
+          $("apHistAuto").checked = !!ap.history_auto;
           $("apBadge").textContent = ap.enabled ? "AKTİF" : "KAPALI";
           $("apBadge").className = `badge ${ap.enabled ? 'b-BUY' : 'b-WAIT'}`;
           if (ap.entry_tf) $("apEntryTf").value = ap.entry_tf;
@@ -1588,6 +1604,7 @@
             lot_size: Number($("apLot").value), max_lot: Number($("apMaxLot").value),
             max_open_positions: Number($("apMaxPos").value), daily_loss_limit: Number($("apDailyLoss").value),
             min_confidence: Number($("apMinConf").value), interval_minutes: Number($("apInterval").value),
+            history_auto: $("apHistAuto").checked,
           }),
         });
         renderLogs(res.logs); showOk("Otopilot ayarları kaydedildi."); loadDashboard(false);
@@ -1735,6 +1752,7 @@
             enabled: false, risk_mode: ap.risk_mode, entry_tf: ap.entry_tf, trend_tf: ap.trend_tf,
             lot_size: ap.lot_size, max_lot: ap.max_lot, max_open_positions: ap.max_open_positions,
             daily_loss_limit: ap.daily_loss_limit, min_confidence: ap.min_confidence, interval_minutes: ap.interval_minutes,
+            history_auto: !!ap.history_auto,
           }),
         });
         renderLogs(res.logs); showOk("Otopilot durduruldu."); loadDashboard(false);

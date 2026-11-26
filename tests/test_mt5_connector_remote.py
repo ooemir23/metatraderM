@@ -243,3 +243,21 @@ def test_market_hours_sessions_come_from_mt5_bars_and_status_from_tick():
     assert item['sessions'] == {str(d): [[60, 1440]] for d in range(5)}       # no Saturday/Sunday
     stale = types.SimpleNamespace(**{**m.__dict__, 'symbol_info_tick': lambda s: types.SimpleNamespace(time=int(time.time()))})
     assert json.loads(remote(stale)['fetch_market_hours'](['XAUUSD'], [], 0, '', '', 3 * 3600))['symbols'][0]['market_open'] is False
+
+
+def test_trade_features_use_only_bars_closed_before_the_open_time():
+    rates = bars(500, seed=5)
+    open_ts = rates[400]['time'] + 600                      # 10 minutes into bar 400 (still forming)
+    m = types.SimpleNamespace(
+        TIMEFRAME_M15=15, initialize=lambda timeout=0: True, account_info=lambda: types.SimpleNamespace(login=1),
+        symbol_select=lambda *a: True,
+        copy_rates_from=lambda s, tf, ts, n: [r for r in rates if r['time'] <= ts][-n:])
+    out = json.loads(remote(m)['fetch_trade_features']([(7, 'X', open_ts)], 'M15'))
+    closed = [r for r in rates if r['time'] + 900 <= open_ts]
+    assert closed[-1] is rates[399]                         # the forming bar 400 is excluded
+    closes = [r['close'] for r in closed]
+    f = out['features']['7']
+    assert f['rsi'] == pytest.approx(ref_rsi(closes, 14), abs=0.01)
+    assert f['dist20'] == pytest.approx((closes[-1] - ref_ema(closes, 20)) / ref_atr(closed, 14), abs=0.001)
+    assert f['trend'] == (1 if ref_ema(closes, 20) > ref_ema(closes, 50) else -1)
+    assert json.loads(remote(m)['fetch_trade_features']([(8, 'X', rates[10]['time'])], 'M15'))['features'] == {}   # too little history

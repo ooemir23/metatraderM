@@ -109,6 +109,7 @@ DEFAULT_AUTOPILOT: Dict[str, Any] = {
     "daily_loss_limit": 500.0,
     "min_confidence": 75,
     "interval_minutes": 15,
+    "history_auto": False,   # open history-matched opportunities even below min_confidence
 }
 
 

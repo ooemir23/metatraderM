@@ -236,6 +236,7 @@ def _candle(rates, tf, digits):
     return {
         "tf": tf,
         "bar_time": int(rates[-1]["time"]),
+        "close": round(closes[-1], digits),
         "ema20": round(_ema(closes, 20), digits),
         "ema50": round(_ema(closes, 50), digits),
         "rsi14": round(rsi, 2) if rsi is not None else None,
@@ -467,6 +468,34 @@ def fetch_market_hours(symbols, session_symbols=(), login_id=0, password="", ser
         out.append(item)
     return json.dumps({"ok": True, "server_offset": clock["offset"], "server_clock": clock["source"],
                        "symbols": out}, allow_nan=False)
+
+# --- Indicator context of a past trade (closed bars before its open time), for history matching
+TF_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
+
+def fetch_trade_features(trades, entry_tf="H1", login_id=0, password="", server=""):
+    info, err = _ensure_ready(login_id, password, server)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    key = str(entry_tf).upper()
+    code = getattr(mt5, "TIMEFRAME_" + key, None)
+    if key not in TF_SECONDS or code is None:
+        return json.dumps({"ok": False, "error": "Geçersiz zaman dilimi: " + key})
+    out = {}
+    for pid, sym, ts in trades:
+        mt5.symbol_select(sym, True)
+        rates = mt5.copy_rates_from(sym, code, int(ts), 400)
+        if rates is None:
+            continue
+        rates = [r for r in rates if int(r["time"]) + TF_SECONDS[key] <= int(ts)]   # closed bars only
+        if len(rates) < 60:
+            continue
+        closes = [float(r["close"]) for r in rates]
+        atr, rsi = _atr(rates, 14), _rsi(closes, 14)
+        if not atr or rsi is None:
+            continue
+        e20, e50 = _ema(closes, 20), _ema(closes, 50)
+        out[str(pid)] = {"rsi": round(rsi, 2), "dist20": round((closes[-1] - e20) / atr, 3), "trend": 1 if e20 > e50 else -1}
+    return json.dumps({"ok": True, "features": out}, allow_nan=False)
 
 def switch_account(login_id, password, server):
     # Log the terminal into another MT5 account and verify it (mt5.login, then account_info).
@@ -791,6 +820,13 @@ class MT5Connector:
         return self._run_remote(
             f"fetch_market_hours({list(symbols)!r}, {list(session_symbols or [])!r}, {self.login_id}, "
             f"{self.password!r}, {self.server!r}, {self.clock_offset!r})",
+            channel="chart",
+        )
+
+    def fetch_trade_features(self, trades: List[tuple], entry_tf: str = "H1") -> Dict[str, Any]:
+        return self._run_remote(
+            f"fetch_trade_features({[tuple(t) for t in trades]!r}, {str(entry_tf)!r}, {self.login_id}, "
+            f"{self.password!r}, {self.server!r})",
             channel="chart",
         )
 

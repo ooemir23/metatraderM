@@ -305,6 +305,7 @@ class AutopilotConfigRequest(BaseModel):
     daily_loss_limit: float
     min_confidence: int
     interval_minutes: int
+    history_auto: bool = False
 
 
 @app.get("/api/health")
