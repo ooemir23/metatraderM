@@ -357,9 +357,12 @@
     .brief-box strong { color: var(--text); }
 
     /* Fırsat kartları */
-    .opp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+    .opp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 12px; }
+    .opp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 8px; align-items: start; }
+    .opp-why { font-size: 0.83rem; line-height: 1.55; padding: 10px 0; }
+    .opp-lbl { font-size: 0.72rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
     .opp-card { background: var(--surface-3); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
-    .ind-box { margin-top: 10px; padding: 10px 12px; border-radius: 9px; background: var(--purple-soft); border: 1px solid rgba(167, 139, 250, 0.25); font-size: 0.8rem; color: var(--text-2); line-height: 1.55; }
+    .ind-box { margin-top: 0; padding: 10px 12px; border-radius: 9px; background: var(--purple-soft); border: 1px solid rgba(167, 139, 250, 0.25); font-size: 0.8rem; color: var(--text-2); line-height: 1.55; }
 
     /* Risk modu */
     .mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 6px; margin-bottom: 8px; }
@@ -523,7 +526,6 @@
       <nav aria-label="Bölümler" style="display:flex;flex-direction:column;gap:4px;">
         <div class="nav-label">Çalışma Alanı</div>
         <button class="nav-tab active" data-tab="trade" onclick="switchView('trade')"><svg class="i"><use href="#i-pos"/></svg><span class="grow">İşlem &amp; Pozisyonlar</span><span id="navOpenBadge" class="tab-count js-open-badge">0</span></button>
-        <button class="nav-tab" data-tab="chart" onclick="switchView('chart')"><svg class="i"><use href="#i-chart"/></svg><span class="grow">Grafik</span></button>
     <button class="nav-tab" data-tab="opp" onclick="switchView('opp')"><svg class="i"><use href="#i-radar"/></svg><span class="grow">Fırsatlar &amp; Otopilot</span><span id="navOppBadge" class="tab-count js-opp-badge">0</span></button>
         <button class="nav-tab" data-tab="perf" onclick="switchView('perf')"><svg class="i"><use href="#i-chart"/></svg><span class="grow">Performans &amp; Dersler</span></button>
         <button class="nav-tab" data-tab="chat" onclick="switchView('chat')"><svg class="i"><use href="#i-chat"/></svg><span class="grow">MevO Sohbet</span></button>
@@ -601,21 +603,46 @@
         <!-- SEKME 1: İŞLEM & POZİSYONLAR -->
         <section id="view-trade" class="view active">
           <div class="stack">
-            <!-- Yeni emir: yatay çubuk -->
-            <div class="card order-card" id="orderCard">
-              <div class="card-head" style="margin-bottom:12px;"><h2 class="card-title">Yeni emir</h2><span class="muted">MT5 piyasa emri · göndermeden önce onay istenir</span></div>
-              <div class="order-grid">
-                <div class="side-switch" role="group" aria-label="Yön" style="margin:0;">
-                  <button type="button" id="sideBuy" class="side-btn active-buy" onclick="setOrderSide('BUY')">AL (BUY)</button>
-                  <button type="button" id="sideSell" class="side-btn" onclick="setOrderSide('SELL')">SAT (SELL)</button>
+            <!-- Grafik (MT5 görünümü, tek tık işlem paneli ve sağ tık menüsü ile) -->
+          <div id="chWrap" class="chart-wrap">
+            <div class="card chart-main">
+              <div class="chart-bar">
+                <select id="chSymbol" title="Sembol"></select>
+                <div id="chTfs" class="seg"></div>
+                <details class="chart-ind">
+                  <summary>Göstergeler</summary>
+                  <div class="chart-tog">
+                    <label><input type="checkbox" data-ind="ema20" checked> EMA (20)</label>
+                    <label><input type="checkbox" data-ind="ema50" checked> EMA (50)</label>
+                    <label><input type="checkbox" data-ind="ema200"> EMA (200)</label>
+                    <label><input type="checkbox" data-ind="vol"> Hacim</label>
+                    <label><input type="checkbox" data-ind="rsi" checked> RSI (14)</label>
+                    <label><input type="checkbox" data-ind="atr"> ATR (14)</label>
+                    <label><input type="checkbox" data-ind="pos" checked> İşlem seviyeleri</label>
+                    <label><input type="checkbox" data-ind="grid" checked> Izgara</label>
+                    <label><input type="checkbox" data-ind="ask"> Ask çizgisi</label>
+                  </div>
+                </details>
+                <button type="button" class="sm" id="chNew" title="Yeni emir (F9)">Yeni Emir</button>
+                <button type="button" class="sm" id="chFull" title="Tam ekran">⤢ Tam ekran</button>
+              </div>
+              <div id="chMsg" class="chart-legend muted"></div>
+              <div class="chart-stage">
+                <div id="chBox" class="chart-box"></div>
+                <div class="ch-info">
+                  <div id="chTitle" class="ch-title">-</div>
+                  <div id="chOhlc" class="ch-ohlc">-</div>
+                  <div id="chInds" class="ch-inds"></div>
+                  <div class="oc" title="Tek tık işlem">
+                    <button type="button" id="ocSell" class="oc-btn sell"><b id="ocBid">-</b></button>
+                    <input id="ocLot" type="number" step="0.01" min="0.01" value="0.05" inputmode="decimal" title="Lot" />
+                    <button type="button" id="ocBuy" class="oc-btn buy"><b id="ocAsk">-</b></button>
+                  </div>
                 </div>
-                <div class="field"><label for="tSymbol">Sembol</label><select id="tSymbol"></select></div>
-                <div class="field"><label for="tLot">Lot miktarı</label><input id="tLot" type="number" step="0.01" min="0.01" value="0.05" inputmode="decimal" /></div>
-                <div class="field"><label for="tSL">Stop Loss</label><input id="tSL" type="number" step="any" placeholder="İsteğe bağlı" inputmode="decimal" /></div>
-                <div class="field"><label for="tTP">Take Profit</label><input id="tTP" type="number" step="any" placeholder="İsteğe bağlı" inputmode="decimal" /></div>
-                <button id="submitOrderBtn" class="buy block order-submit">BUY Emri Gönder</button>
               </div>
             </div>
+          </div>
+          <div id="chMenu" class="ch-menu" hidden></div>
 
             <!-- Pozisyonlar: Açık | Kapalı sekmeleri, tam genişlik -->
             <div class="card">
@@ -725,97 +752,45 @@
         <!-- SEKME 3: PERFORMANS & DERSLER -->
         <section id="view-perf" class="view">
           <div class="kpi-grid">
-            <div class="kpi-box"><span>Kapanmış işlem</span><strong id="kTrades">-</strong></div>
+            <div class="kpi-box"><span>Net kâr / zarar</span><strong id="kNet" class="sens">-</strong><small id="kTrades" class="muted"></small></div>
             <div class="kpi-box"><span>Kazanma oranı</span><strong id="kWinRate">-</strong></div>
-            <div class="kpi-box"><span>Net kâr / zarar</span><strong id="kNet" class="sens">-</strong></div>
             <div class="kpi-box"><span>Profit factor</span><strong id="kPF">-</strong></div>
             <div class="kpi-box"><span>Maks. düşüş</span><strong id="kDD" class="sens">-</strong></div>
-            <div class="kpi-box"><span>Tespit edilen hata</span><strong id="kMistakes" class="warn">-</strong></div>
           </div>
-          <div class="layout-2col">
-            <div class="card">
-              <div class="card-head">
-                <div>
-                  <h2 class="card-title">Öğrenilen dersler &amp; hata analizi</h2>
-                  <div class="muted">Geçmiş işlemlerinizden çıkarılan kişisel kurallar</div>
-                </div>
-                <button id="analyzeBtn" class="primary sm">Geçmişimi analiz et &amp; öğren</button>
+          <div class="card" style="margin-bottom:14px;">
+            <div id="perfSummary" style="line-height:1.8;">-</div>
+            <details style="margin-top:10px;">
+              <summary class="muted" style="cursor:pointer;">Hata ayrıntıları</summary>
+              <div id="mistakesDetail" class="muted" style="line-height:1.9;margin-top:6px;">-</div>
+            </details>
+          </div>
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Öğrenilen dersler</h2>
+                <div class="muted">Geçmiş işlemlerinizden çıkarılan kişisel kurallar</div>
               </div>
-              <div id="analyzeSummary" class="brief-box"></div>
-              <div id="lessonsList" style="margin-bottom:18px;"></div>
-              <h3 style="font-size:0.9rem;margin:0 0 8px;">Otomatik hata tespiti</h3>
-              <div id="mistakesDetail" class="muted" style="line-height:1.9;">-</div>
+              <button id="analyzeBtn" class="primary sm">Geçmişimi analiz et &amp; öğren</button>
             </div>
-            <div class="stack">
-              <div class="card">
-                <h2 class="card-title" style="margin-bottom:12px;">Sembol bazlı performans</h2>
+            <div id="analyzeSummary" class="brief-box"></div>
+            <div id="lessonsList"></div>
+          </div>
+          <div class="card">
+            <details>
+              <summary class="card-title" style="cursor:pointer;">Sembol ve saat tabloları</summary>
+              <div class="layout-2col" style="margin-top:12px;">
                 <div class="table-wrap" style="max-height:240px;">
                   <table><thead><tr><th>Sembol</th><th>İşlem</th><th>Kazanma %</th><th data-pnl>Net K/Z</th></tr></thead><tbody id="symbolBody"></tbody></table>
                 </div>
-              </div>
-              <div class="card">
-                <h2 class="card-title" style="margin-bottom:12px;">Saatlik performans (TR saati)</h2>
                 <div class="table-wrap" style="max-height:240px;">
                   <table><thead><tr><th>Saat (TR)</th><th>İşlem</th><th>Kazanma %</th><th data-pnl>Net K/Z</th></tr></thead><tbody id="hourBody"></tbody></table>
                 </div>
               </div>
-            </div>
+            </details>
           </div>
         </section>
 
         <!-- SEKME 4: MEVO SOHBET -->
-        <section id="view-chart" class="view">
-          <div id="chWrap" class="chart-wrap">
-            <div class="card chart-main">
-              <div class="chart-bar">
-                <select id="chSymbol" title="Sembol"></select>
-                <div id="chTfs" class="seg"></div>
-                <details class="chart-ind">
-                  <summary>Göstergeler</summary>
-                  <div class="chart-tog">
-                    <label><input type="checkbox" data-ind="ema20" checked> EMA (20)</label>
-                    <label><input type="checkbox" data-ind="ema50" checked> EMA (50)</label>
-                    <label><input type="checkbox" data-ind="ema200"> EMA (200)</label>
-                    <label><input type="checkbox" data-ind="vol"> Hacim</label>
-                    <label><input type="checkbox" data-ind="rsi" checked> RSI (14)</label>
-                    <label><input type="checkbox" data-ind="atr"> ATR (14)</label>
-                    <label><input type="checkbox" data-ind="pos" checked> İşlem seviyeleri</label>
-                    <label><input type="checkbox" data-ind="grid" checked> Izgara</label>
-                    <label><input type="checkbox" data-ind="ask"> Ask çizgisi</label>
-                  </div>
-                </details>
-                <button type="button" class="sm" id="chNew" title="Yeni emir (F9)">Yeni Emir</button>
-                <button type="button" class="sm" id="chFull" title="Tam ekran">⤢ Tam ekran</button>
-              </div>
-              <div id="chMsg" class="chart-legend muted"></div>
-              <div class="chart-stage">
-                <div id="chBox" class="chart-box"></div>
-                <div class="ch-info">
-                  <div id="chTitle" class="ch-title">-</div>
-                  <div id="chOhlc" class="ch-ohlc">-</div>
-                  <div id="chInds" class="ch-inds"></div>
-                  <div class="oc" title="Tek tık işlem">
-                    <button type="button" id="ocSell" class="oc-btn sell"><b id="ocBid">-</b></button>
-                    <input id="ocLot" type="number" step="0.01" min="0.01" value="0.05" inputmode="decimal" title="Lot" />
-                    <button type="button" id="ocBuy" class="oc-btn buy"><b id="ocAsk">-</b></button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="card chart-term">
-              <div class="term-tab">İşlem <span class="tab-count" id="trCount">0</span></div>
-              <div class="table-wrap" style="max-height:260px;">
-                <table class="tr-table">
-                  <thead><tr><th>Sembol</th><th>Bilet</th><th>Zaman</th><th>Tür</th><th>Hacim</th><th>Fiyat</th><th>S / L</th><th>T / P</th><th>Fiyat</th><th>Swap</th><th>Kâr</th><th></th></tr></thead>
-                  <tbody id="trBody"></tbody>
-                </table>
-              </div>
-              <div id="trStatus" class="tr-status">-</div>
-            </div>
-          </div>
-          <div id="chMenu" class="ch-menu" hidden></div>
-        </section>
-
         <section id="view-chat" class="view">
           <div class="card chat-layout">
             <div class="card-head">
@@ -845,7 +820,6 @@
   <!-- ===== MOBİL ALT MENÜ ===== -->
   <nav class="bottomnav" aria-label="Bölümler">
     <button class="nav-tab active" data-tab="trade" onclick="switchView('trade')"><svg class="i"><use href="#i-pos"/></svg>Pozisyonlar<span class="tab-count js-open-badge">0</span></button>
-    <button class="nav-tab" data-tab="chart" onclick="switchView('chart')"><svg class="i"><use href="#i-chart"/></svg>Grafik</button>
     <button class="nav-tab" data-tab="opp" onclick="switchView('opp')"><svg class="i"><use href="#i-radar"/></svg>Fırsatlar<span class="tab-count js-opp-badge">0</span></button>
     <button class="nav-tab" data-tab="perf" onclick="switchView('perf')"><svg class="i"><use href="#i-chart"/></svg>Performans</button>
     <button class="nav-tab" data-tab="chat" onclick="switchView('chat')"><svg class="i"><use href="#i-chat"/></svg>Sohbet</button>
@@ -945,13 +919,12 @@
       try { localStorage.setItem("mevo_active_tab", name); } catch (e) {}
       window.scrollTo({ top: 0 });
       const fab = $("fab"); if (fab) fab.hidden = name !== "trade";
-      if (window.onChartView) window.onChartView(name === "chart");
+      if (window.onChartView) window.onChartView(name === "trade");
     };
     const VIEW_META = {
       trade: ["İşlem & Pozisyonlar", "Emir gönderin, açık pozisyonlarınızı canlı izleyin."],
       opp: ["Fırsatlar & Otopilot", "Piyasayı tarayın, otopilot ve risk modunu yönetin."],
       perf: ["Performans & Dersler", "Kapanmış işlemlerinizi, hatalarınızı ve öğrenilen kuralları inceleyin."],
-      chart: ["Grafik", "MT5 mumları (Bid), MT5 ile aynı göstergeler ve açık pozisyon seviyeleri."],
       chat: ["MevO Sohbet", "İşlem geçmişiniz hakkında yapay zekâ asistanına soru sorun."],
     };
     let savedTab = null;
@@ -992,17 +965,6 @@
         const t = new Date();
         $("lastUpd").textContent = `Yenile · ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}:${String(t.getSeconds()).padStart(2, "0")}`;
       }
-    };
-
-    /* Order Side Toggle */
-    let orderSide = "BUY";
-    window.setOrderSide = (side) => {
-      orderSide = side;
-      $("sideBuy").className = `side-btn ${side === 'BUY' ? 'active-buy' : ''}`;
-      $("sideSell").className = `side-btn ${side === 'SELL' ? 'active-sell' : ''}`;
-      const btn = $("submitOrderBtn");
-      btn.textContent = `${side} Emri Gönder`;
-      btn.className = (side === "BUY" ? "buy" : "sell") + " block";
     };
 
     /* Toast & Error Humanizer */
@@ -1092,9 +1054,7 @@
           </span>
         `;
       }).join("");
-      const prev = $("tSymbol").value;
-      $("tSymbol").innerHTML = selectedSymbols.map(s => `<option value="${s}">${s}</option>`).join("");
-      if (selectedSymbols.includes(prev)) $("tSymbol").value = prev;
+
     }
 
     async function saveSymbols(wl, dis) {
@@ -1265,7 +1225,7 @@
         $("oppList").innerHTML = '<div class="empty" style="grid-column:1/-1;">Henüz taranmış fırsat yok. <b>"Fırsatları şimdi tara"</b> düğmesine basın.</div>';
         return;
       }
-      const defaultLot = Number($("apLot").value || $("tLot").value || 0.05);
+      const defaultLot = Number($("apLot").value || $("ocLot").value || 0.05);
       $("oppList").innerHTML = opps.map(o => `
         <div class="opp-card">
           <div>
@@ -1275,8 +1235,10 @@
             </div>
             <div class="muted">Fiyat: <b>${o.entry}</b> · RSI(${o.entry_tf || 'M15'}/${o.trend_tf || 'H1'}): ${o.rsi_entry ?? '-'}/${o.rsi_trend ?? '-'}</div>
             ${o.action !== "WAIT" ? `<div class="muted" style="margin-top:3px;">SL: <b>${o.sl}</b> · TP: <b>${o.tp}</b></div>` : ""}
-            <div style="font-size:0.83rem;margin:8px 0;">${o.reason}</div>
-            ${o.independent_view ? `<details class="ind-box"><summary><b>Bağımsız görüş</b></summary><div style="margin-top:6px;">${o.independent_view}</div></details>` : ""}
+            <div class="opp-two">
+              <div class="opp-why"><div class="opp-lbl">Karar gerekçesi</div>${o.reason}</div>
+              ${o.independent_view ? `<div class="ind-box"><div class="opp-lbl">Bağımsız görüş</div>${o.independent_view}</div>` : ""}
+            </div>
           </div>
           ${o.action !== "WAIT" ? `<button class="${o.action === 'BUY' ? 'buy' : 'sell'}" style="width:100%;margin-top:10px;" onclick="applyOpp('${o.symbol}','${o.action}',${defaultLot},${o.sl},${o.tp})">Düzenle &amp; Uygula (${o.action})</button>` : ""}
         </div>
@@ -1348,13 +1310,24 @@
         }
 
         /* Performance Tab */
-        $("kTrades").textContent = `${s.total_trades} (${s.wins}G / ${s.losses}K)`;
+        $("kTrades").textContent = `${s.total_trades} işlem (${s.wins}G / ${s.losses}K)`;
         $("kWinRate").textContent = `${s.win_rate}%`;
         $("kNet").textContent = `${fmt(s.net_pnl)} ${a.currency}`;
         $("kNet").className = cls(s.net_pnl);
         $("kPF").textContent = s.profit_factor;
         $("kDD").textContent = `-${s.max_drawdown.toFixed(2)} ${a.currency}`;
-        $("kMistakes").textContent = m.revenge_count + m.no_sl_loss_count + m.oversized_loss_count;
+        const bySym = (d.analysis.by_symbol || []).filter(x => x.trades > 0).sort((x, y) => x.net_pnl - y.net_pnl);
+        const byHr = (d.analysis.by_hour || []).filter(h => h.trades > 0).sort((x, y) => x.net_pnl - y.net_pnl);
+        const worstS = bySym[0], worstH = byHr[0];
+        const errs = [];
+        if (m.no_sl_loss_count) errs.push(`${m.no_sl_loss_count} SL'siz zararlı işlem`);
+        if (m.revenge_count) errs.push(`${m.revenge_count} intikam işlemi`);
+        if (m.oversized_loss_count) errs.push(`${m.oversized_loss_count} aşırı büyük lot`);
+        $("perfSummary").innerHTML = [
+          `<div><b>Hatalar:</b> ${errs.length ? errs.join(" · ") : "tespit edilmedi"}</div>`,
+          worstS && worstS.net_pnl < 0 ? `<div><b>En çok kaybettiren sembol:</b> ${worstS.symbol} <span class="neg">${fmt(worstS.net_pnl)} ${a.currency}</span></div>` : "",
+          worstH && worstH.net_pnl < 0 ? `<div><b>En kötü saat (TR):</b> ${String(worstH.hour_tr).padStart(2, "0")}:00 <span class="neg">${fmt(worstH.net_pnl)} ${a.currency}</span></div>` : "",
+        ].join("");
 
         $("mistakesDetail").innerHTML = `
           • Stopsuz (SL'siz) zararlı işlem: <b>${m.no_sl_loss_count}</b> (${fmt(m.no_sl_loss_pnl)} ${a.currency})<br>
@@ -1389,22 +1362,6 @@
       } catch (e) { showErr(e.message); }
     }
 
-    $("submitOrderBtn").onclick = async () => {
-      const symbol = $("tSymbol").value, lot = Number($("tLot").value);
-      const sl = Number($("tSL").value || 0), tp = Number($("tTP").value || 0);
-      if (!symbol) { showErr("Önce bir sembol seçin."); return; }
-      const bad = validateOrder(orderSide, lot, sl, tp);
-      if (bad) { showErr(bad); return; }
-      const ok = await openConfirmModal({
-        title: `${symbol} ${orderSide} emri`,
-        subtitle: sl ? "Emir piyasa fiyatından MT5 hesabınıza gönderilecek." : "Stop Loss girilmedi: bu işlemde zarar sınırsızdır. Emir piyasa fiyatından gönderilecek.",
-        rows: [["Sembol", symbol], ["Yön", orderSide === "BUY" ? "BUY (AL)" : "SELL (SAT)"], ["Lot", lot], ["Stop Loss", sl || "Yok"], ["Take Profit", tp || "Yok"]],
-        confirmText: `${orderSide} Emrini Gönder`,
-        confirmClass: orderSide === "BUY" ? "buy" : "sell",
-      });
-      if (!ok) return;
-      sendOrder(symbol, orderSide, lot, sl, tp, "MevO Manuel");
-    };
     $("refreshBtn").onclick = () => loadDashboard(false);
     $("daysSelect").onchange = () => loadDashboard(false);
 
@@ -1679,8 +1636,8 @@
     };
     window.goNewOrder = () => {
       switchView("trade");
-      $("orderCard").scrollIntoView({ behavior: "smooth", block: "start" });
-      setTimeout(() => $("tLot").focus({ preventScroll: true }), 350);
+      $("chWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => chNewOrder("BUY"), 350);   // same dialog as F9 on the chart
     };
 
     /* Klavye: 1-4 sekmeler; sohbette Enter gönderir */
@@ -2009,6 +1966,7 @@
     const trNum = (n, d = 2) => Number(n).toFixed(d);
     function chPanel() {
       const items = ((cachedDashboard && cachedDashboard.open_positions) || []);
+      if (!$("trBody")) return;
       $("trCount").textContent = items.length;
       setHtml($("trBody"), items.length ? items.map(p => {
         const d = p.digits ?? 5, dir = p.direction === "BUY" ? "buy" : "sell";
@@ -2024,7 +1982,7 @@
     }
     /* "Balance / Equity / Margin / Free margin / Margin level", total profit at the end, like the MT5 toolbox */
     function chStatus(a, profit) {
-      if (!a || a.balance === undefined) return;
+      if (!$("trStatus") || !a || a.balance === undefined) return;
       const n = (v) => Number(v).toFixed(2), cur = a.currency || curCode();
       const parts = [["Bakiye", n(a.balance)], ["Özsermaye", n(a.equity)]];
       if (a.margin !== undefined) parts.push(["Marj", n(a.margin)]);
@@ -2194,9 +2152,9 @@
     $("ocSell").onclick = () => chOrder("SELL");
     $("chNew").onclick = () => chNewOrder("BUY");
     $("ocLot").onchange = () => { try { localStorage.setItem("mevo_chart_lot", $("ocLot").value); } catch (x) {} };
-    try { $("ocLot").value = localStorage.getItem("mevo_chart_lot") || $("tLot").value || 0.05; } catch (x) {}
+    try { $("ocLot").value = localStorage.getItem("mevo_chart_lot") || 0.05; } catch (x) {}
     $("chFull").onclick = () => { const w = $("chWrap"); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen(); };
-    $("trBody").onclick = (e) => {
+    if ($("trBody")) $("trBody").onclick = (e) => {
       const x = e.target.closest("[data-close]");
       if (x) { closePos(Number(x.dataset.close), x.dataset.sym, Number(x.dataset.vol)); return; }
       const tr = e.target.closest("tr[data-sym]");
