@@ -525,6 +525,21 @@
     .kpi.ap-kpi > div:nth-child(2) { gap: 6px !important; }
     .kpi.ap-kpi .ap-mode { margin: 0; font-size: 0.7rem; }
     .kpi.ap-kpi .sm { padding: 1px 8px; min-height: 22px; font-size: 0.7rem; }
+    /* watchlist as slim as the account strip */
+    .watchbar { padding: 3px 12px; margin-bottom: 6px; gap: 10px; }
+    .watchbar .wl-label { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+    #selectedChips { gap: 5px; align-items: center; }
+    .chip { padding: 0 2px 0 9px; font-size: 0.74rem; }
+    .chip-label { padding: 2px 0; }
+    .chip-del { width: 18px; height: 18px; font-size: 0.9rem; }
+    .sym-picker { width: 180px; }
+    .watchbar .sym-picker input { padding: 3px 12px; font-size: 0.76rem; min-height: 26px; }
+    .mk { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; flex: none; }
+    .mk.on { background: var(--green); } .mk.off { background: var(--red); }
+    .watchbar .hours-btn { min-height: 26px; padding: 2px 10px; font-size: 0.72rem; white-space: nowrap; }
+    .tool-row { gap: 6px; }
+    .tool-row .icon-btn { padding: 7px 4px; font-size: 0.74rem; gap: 5px; }
+    .tool-row .icon-btn .i { width: 15px; height: 15px; }
 </style>
 </head>
 <body class="loading">
@@ -537,6 +552,7 @@
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.4A8 8 0 1121 12z"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.2-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 00-14.9-3M4 5v4h4"/><path d="M4 13a8 8 0 0014.9 3M20 19v-4h-4"/></symbol>
       <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 003.4 0"/></symbol>
@@ -570,7 +586,6 @@
             <option value="90" selected>Son 90 gün</option>
             <option value="180">Son 180 gün</option>
           </select>
-          <button id="refreshBtn" type="button" title="Şimdi yenile" style="display:inline-flex;align-items:center;gap:7px;"><svg class="i"><use href="#i-refresh"/></svg> <span id="lastUpd">Yenile</span></button>
         </div>
         <button class="acct-card" type="button" onclick="openAccountModal()" aria-haspopup="dialog" title="Hesap, şifre ve kullanıcılar">
           <div class="k">MT5 Hesabı</div>
@@ -579,7 +594,8 @@
         </button>
         <div class="tool-row">
           <button class="icon-btn" type="button" onclick="toggleTheme()" title="Açık / koyu tema" aria-label="Temayı değiştir"><svg class="i"><use href="#i-sun"/></svg> Tema</button>
-          <button class="icon-btn" type="button" onclick="togglePrivacy()" title="Tutarları gizle / göster" aria-label="Tutarları gizle veya göster"><svg class="i"><use href="#i-eye"/></svg> Gizle</button>
+          <button class="icon-btn" type="button" onclick="togglePrivacy()" title="Tutarları gizle / göster" aria-label="Tutarları gizle veya göster"><svg class="i js-eye"><use href="#i-eye"/></svg> Gizle</button>
+          <button id="refreshBtn" class="icon-btn" type="button" title="Şimdi yenile" aria-label="Şimdi yenile"><svg class="i"><use href="#i-refresh"/></svg> <span id="lastUpd">Yenile</span></button>
         </div>
         <a class="logout-link" href="/logout">Çıkış yap</a>
       </div>
@@ -592,7 +608,7 @@
         <div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div class="brand-name">MevO</div></div>
         <div style="display:flex;gap:6px;">
           <button class="icon-btn" type="button" onclick="toggleTheme()" aria-label="Temayı değiştir" style="flex:none;padding:8px 10px;"><svg class="i"><use href="#i-sun"/></svg></button>
-          <button class="icon-btn" type="button" onclick="togglePrivacy()" aria-label="Tutarları gizle veya göster" style="flex:none;padding:8px 10px;"><svg class="i"><use href="#i-eye"/></svg></button>
+          <button class="icon-btn" type="button" onclick="togglePrivacy()" aria-label="Tutarları gizle veya göster" style="flex:none;padding:8px 10px;"><svg class="i js-eye"><use href="#i-eye"/></svg></button>
         </div>
       </div>
 
@@ -625,6 +641,7 @@
       <section class="watchbar" aria-label="İzleme listesi">
         <span class="wl-label">İzleme listesi <span style="font-weight:500;">(tıkla: aktif / pasif)</span></span>
         <div id="selectedChips"></div>
+        <button type="button" class="sm hours-btn" onclick="openHours()" title="Semboller hangi saatlerde açık">Piyasa saatleri</button>
         <div class="sym-picker">
           <label class="sr-only" for="symSearch">Sembol ara</label>
           <input id="symSearch" type="text" placeholder="+ Sembol ara / ekle" autocomplete="off" />
@@ -985,7 +1002,13 @@
     window.togglePrivacy = () => {
       const on = document.documentElement.classList.toggle("privacy");
       try { localStorage.setItem("mevo_privacy", on ? "1" : "0"); } catch (e) {}
+      syncEye();
     };
+    function syncEye() {   // eye open while amounts are visible, crossed-out eye while hidden
+      const on = document.documentElement.classList.contains("privacy");
+      document.querySelectorAll(".js-eye use").forEach(u => u.setAttribute("href", on ? "#i-eye-off" : "#i-eye"));
+    }
+    syncEye();
     const setBadges = (cls, n) => document.querySelectorAll(cls).forEach(el => { el.textContent = n; });
     const setConn = (ok, msg) => {
       document.body.classList.remove("loading");
@@ -996,7 +1019,7 @@
       el.textContent = ok ? "Canlı · 10 sn" : "Bağlantı yok";
       if (ok) {
         const t = new Date();
-        $("lastUpd").textContent = `Yenile · ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}:${String(t.getSeconds()).padStart(2, "0")}`;
+        $("refreshBtn").title = `Şimdi yenile · son: ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}:${String(t.getSeconds()).padStart(2, "0")}`;
       }
     };
 
@@ -1074,7 +1097,57 @@
     let currentRiskMode = "normal", riskModesList = [], cachedDashboard = null, searchTimer = null;
 
     /* Watchlist Chips */
-    function renderSelectedSymbols(watchlist, disabled, active) {
+    /* Market hours: open/closed dot on each chip (30 s refresh) and a table with the weekly hours (from MT5) */
+    let hoursMap = {}, hoursKey = "", hoursAt = 0;
+    const mkDot = (sym) => {
+      const h = hoursMap[sym];
+      if (!h) return "";
+      const age = h.tick_age_seconds === null || h.tick_age_seconds === undefined ? "?" : `${h.tick_age_seconds} sn`;
+      return `<i class="mk ${h.market_open ? "on" : "off"}" title="${h.market_open ? "Piyasa açık" : "Piyasa kapalı"} · son fiyat ${age} önce"></i>`;
+    };
+    async function loadHours(force) {
+      const key = watchlistSymbols.join(",");
+      if (!key || (!force && key === hoursKey && Date.now() - hoursAt < 30000)) return;
+      hoursKey = key; hoursAt = Date.now();
+      try {
+        const r = await api(`/api/market-hours?symbols=${encodeURIComponent(key)}`);
+        hoursMap = Object.fromEntries(r.symbols.map(x => [x.symbol, x]));
+        renderSelectedSymbols(watchlistSymbols, disabledSymbols, selectedSymbols, true);
+      } catch (e) { /* the dot simply stays as it was */ }
+    }
+    const DAY_TR = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+    const hhmm = (m) => m >= 1440 ? "24:00" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    function hoursLines(sessions) {
+      const groups = [];   // consecutive days with identical ranges are shown as "Pzt–Cum"
+      for (let d = 0; d < 7; d++) {
+        const r = sessions && sessions[String(d)];
+        if (!r) continue;
+        const txt = r.map(x => `${hhmm(x[0])}–${hhmm(x[1])}`).join(", ");
+        const last = groups[groups.length - 1];
+        if (last && last.txt === txt && last.to === d - 1) last.to = d; else groups.push({ from: d, to: d, txt });
+      }
+      return groups.map(g => `${g.from === g.to ? DAY_TR[g.from] : DAY_TR[g.from] + "–" + DAY_TR[g.to]} ${g.txt}`);
+    }
+    window.openHours = async () => {
+      if (!watchlistSymbols.length) { showErr("İzleme listesi boş."); return; }
+      let r;
+      try { r = await api(`/api/market-hours?sessions=1&symbols=${encodeURIComponent(watchlistSymbols.join(","))}`); }
+      catch (e) { showErr(e.message); return; }
+      const off = Math.round((r.server_offset || 0) / 3600), shift = 3 - off;
+      const rows = r.symbols.map(x => {
+        const where = x.exchange || x.path.split("\\").filter(Boolean).slice(0, -1).join(" / ") || x.path || "-";
+        const lines = hoursLines(x.sessions);
+        return [`${x.symbol} <span class="${x.market_open ? "pos" : "neg"}">● ${x.market_open ? "Açık" : "Kapalı"}</span>`,
+          `<span style="font-weight:400;display:block;text-align:right;">${x.description || ""}<br>Borsa / grup: ${where}<br>${lines.length ? lines.join("<br>") : "Saat bilgisi bulunamadı"}</span>`];
+      });
+      openConfirmModal({
+        title: "Piyasa saatleri",
+        subtitle: `Saatler MT5 sunucu saatidir (UTC${off >= 0 ? "+" : ""}${off}). Türkiye saati = sunucu ${shift >= 0 ? "+" : ""}${shift} saat. Saatler son 4 haftanın MT5 mumlarından çıkarılır.`,
+        rows, confirmText: "Tamam", confirmClass: "primary",
+      });
+    };
+
+    function renderSelectedSymbols(watchlist, disabled, active, keepHours) {
       watchlistSymbols = watchlist || active || [];
       disabledSymbols = disabled || [];
       selectedSymbols = active || [];
@@ -1082,12 +1155,12 @@
         const isP = disabledSymbols.includes(s);
         return `
           <span class="chip ${isP ? 'passive' : ''}" title="${isP ? 'Aktif yapmak için tıkla' : 'Pasife almak için tıkla'}">
-            <span class="chip-label" onclick="toggleSymbol('${s}')">${s}</span>
+            ${mkDot(s)}<span class="chip-label" onclick="toggleSymbol('${s}')">${s}</span>
             <button class="chip-del" title="Sil" onclick="event.stopPropagation(); removeSymbol('${s}')">&times;</button>
           </span>
         `;
       }).join("");
-
+      if (!keepHours) loadHours();
     }
 
     async function saveSymbols(wl, dis) {
@@ -2202,6 +2275,7 @@
       cb.onchange = () => { ch.inds[k] = cb.checked; try { localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds)); } catch (x) {} if (ch.data) chApply(ch.data, true); };
     });
     setInterval(chTick, 1000);
+    setInterval(() => { if (!document.hidden) loadHours(); }, 30000);
     window.onChartView($("view-trade").classList.contains("active"));   // the first switchView ran before this existed
 
     /* Fast path: /api/live (account + positions, no history) patches the numbers already on screen. */

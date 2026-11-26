@@ -457,6 +457,27 @@ def chart_tail(symbol: str = Query(..., min_length=1, max_length=40), tf: str = 
     return res
 
 
+_hours_cache: Dict[str, Any] = {}   # "server:symbol" -> (time, sessions); trading hours change rarely
+
+
+@app.get("/api/market-hours")
+def market_hours(symbols: str = Query("", max_length=400), sessions: int = Query(0), _: str = Depends(verify_auth)) -> Any:
+    """Per symbol: open/closed now, description, group/exchange and (sessions=1) weekly trading hours, all from MT5."""
+    syms = [s.strip() for s in symbols.split(",") if s.strip()][:30]
+    now = time.time()
+    key = lambda s: f"{connector.server}:{s}"
+    need = [s for s in syms if sessions and now - _hours_cache.get(key(s), (0, None))[0] > 3600]
+    res = connector.fetch_market_hours(syms, need)
+    if not res.get("ok"):
+        raise HTTPException(status_code=503, detail=res.get("error", "MT5 bağlantısı kurulamadı"))
+    for item in res["symbols"]:
+        if "sessions" in item:
+            _hours_cache[key(item["symbol"])] = (now, item["sessions"])
+        elif sessions and key(item["symbol"]) in _hours_cache:
+            item["sessions"] = _hours_cache[key(item["symbol"])][1]
+    return res
+
+
 @app.get("/api/dashboard")
 def dashboard(request: Request, days: int = Query(90, ge=7, le=365), _: str = Depends(verify_auth)) -> Any:
     # STALE_PAGE: an old copy of the page kept in a browser cache polls this endpoint without the version header.

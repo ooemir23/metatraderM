@@ -411,6 +411,63 @@ def fetch_chart_tail(symbol, tf="H1", login_id=0, password="", server=""):
         "quote": _chart_quote(symbol),
     }, allow_nan=False)
 
+# --- Market hours: symbol facts straight from MT5; trading hours inferred from MT5 bars (the Python API has
+# --- no session call), in broker server time
+def _infer_sessions(rates):
+    # A 30-minute slot counts as open on a weekday when at least half of the sampled days had bars in it.
+    # Monday = 0. Bar times are broker clock seconds; 1970-01-01 was a Thursday.
+    days, count = {}, {}
+    for r in rates:
+        tm = int(r["time"])
+        dow, slot = (tm // 86400 + 3) % 7, (tm % 86400) // 1800
+        days.setdefault(dow, set()).add(tm // 86400)
+        count[(dow, slot)] = count.get((dow, slot), 0) + 1
+    out = {}
+    for dow, ds in days.items():
+        need = max(1, (len(ds) + 1) // 2)
+        slots = sorted(s for (d, s), c in count.items() if d == dow and c >= need)
+        ranges = []
+        for s in slots:
+            if ranges and ranges[-1][1] == s * 30:
+                ranges[-1][1] = (s + 1) * 30
+            else:
+                ranges.append([s * 30, (s + 1) * 30])
+        if ranges:
+            out[str(dow)] = ranges
+    return out
+
+def fetch_market_hours(symbols, session_symbols=(), login_id=0, password="", server="", clock_offset=None):
+    info, err = _ensure_ready(login_id, password, server)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    clock = _server_clock(clock_offset)
+    open_modes = {int(mt5.SYMBOL_TRADE_MODE_FULL), int(mt5.SYMBOL_TRADE_MODE_LONGONLY),
+                  int(mt5.SYMBOL_TRADE_MODE_SHORTONLY)}
+    want = set(session_symbols)
+    out = []
+    for sym in symbols:
+        sym = str(sym).strip()
+        if not sym:
+            continue
+        mt5.symbol_select(sym, True)
+        sinfo = mt5.symbol_info(sym)
+        if not sinfo:
+            continue
+        tick = mt5.symbol_info_tick(sym)
+        age = clock["now"] - int(tick.time) if tick else None
+        item = {
+            "symbol": sym, "description": str(getattr(sinfo, "description", "") or ""),
+            "path": str(getattr(sinfo, "path", "") or ""), "exchange": str(getattr(sinfo, "exchange", "") or ""),
+            "trade_mode": int(sinfo.trade_mode), "tick_age_seconds": age,
+            "market_open": bool(int(sinfo.trade_mode) in open_modes and age is not None and age < 600),
+        }
+        if sym in want:
+            rates = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_M30, 0, 1344)   # ~4 weeks
+            item["sessions"] = _infer_sessions(rates) if rates is not None else {}
+        out.append(item)
+    return json.dumps({"ok": True, "server_offset": clock["offset"], "server_clock": clock["source"],
+                       "symbols": out}, allow_nan=False)
+
 def switch_account(login_id, password, server):
     # Log the terminal into another MT5 account and verify it (mt5.login, then account_info).
     if not mt5.initialize(timeout=10000):
@@ -728,6 +785,13 @@ class MT5Connector:
         return self._run_remote(
             f"fetch_chart_tail({str(symbol)!r}, {str(tf)!r}, {self.login_id}, {self.password!r}, {self.server!r})",
             channel="fast",
+        )
+
+    def fetch_market_hours(self, symbols: List[str], session_symbols: List[str] | None = None) -> Dict[str, Any]:
+        return self._run_remote(
+            f"fetch_market_hours({list(symbols)!r}, {list(session_symbols or [])!r}, {self.login_id}, "
+            f"{self.password!r}, {self.server!r}, {self.clock_offset!r})",
+            channel="chart",
         )
 
     def list_symbols(self, query: str = "", limit: int = 80) -> Dict[str, Any]:

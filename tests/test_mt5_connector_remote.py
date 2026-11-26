@@ -223,3 +223,23 @@ def test_chart_series_match_mt5_indicators_and_include_forming_bar():
     assert json.loads(ns['fetch_chart']('X', 'BAD'))['ok'] is False
     tail = json.loads(ns['fetch_chart_tail']('X', 'H1'))
     assert len(tail['candles']) == 2 and tail['quote']['bid'] == 1.0
+
+
+def test_market_hours_sessions_come_from_mt5_bars_and_status_from_tick():
+    day = 86400
+    start = 1_700_000_000 // day * day                      # a UTC midnight, bars treated as broker clock
+    rates = [{'time': start + d * day + s * 1800} for d in range(28) for s in range(2, 48)
+             if ((start // day + d + 3) % 7) < 5]           # Mon-Fri 01:00-24:00
+    sinfo = types.SimpleNamespace(trade_mode=4, description='Gold', path='Metals\\XAUUSD', exchange='')
+    m = types.SimpleNamespace(
+        SYMBOL_TRADE_MODE_FULL=4, SYMBOL_TRADE_MODE_LONGONLY=2, SYMBOL_TRADE_MODE_SHORTONLY=3, TIMEFRAME_M30=30,
+        initialize=lambda timeout=0: True, account_info=lambda: types.SimpleNamespace(login=1),
+        symbol_select=lambda *a: True, symbol_info=lambda s: sinfo, symbols_get=lambda: [],
+        symbol_info_tick=lambda s: types.SimpleNamespace(time=int(time.time()) + 3 * 3600 - 5),
+        copy_rates_from_pos=lambda *a: rates)
+    out = json.loads(remote(m)['fetch_market_hours'](['XAUUSD'], ['XAUUSD'], 0, '', '', 3 * 3600))
+    item = out['symbols'][0]
+    assert item['market_open'] and item['path'] == 'Metals\\XAUUSD'
+    assert item['sessions'] == {str(d): [[60, 1440]] for d in range(5)}       # no Saturday/Sunday
+    stale = types.SimpleNamespace(**{**m.__dict__, 'symbol_info_tick': lambda s: types.SimpleNamespace(time=int(time.time()))})
+    assert json.loads(remote(stale)['fetch_market_hours'](['XAUUSD'], [], 0, '', '', 3 * 3600))['symbols'][0]['market_open'] is False
