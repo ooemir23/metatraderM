@@ -275,3 +275,21 @@ def test_hma_series_matches_the_hull_definition():
     got = ns['_hma_series'](closes, n)
     assert got[-1] == pytest.approx(want, rel=1e-12)
     assert got[:n - 1 + root - 1] == [None] * (n - 1 + root - 1) and got[n - 1 + root - 1] is not None
+
+
+def test_chart_periods_are_user_set_and_clamped():
+    rates = bars(900, seed=4)
+    rates_np = [dict(r, tick_volume=5) for r in rates]
+    m = types.SimpleNamespace(
+        TIMEFRAME_H1=16385, initialize=lambda timeout=0: True, account_info=lambda: types.SimpleNamespace(login=1),
+        symbol_select=lambda *a: True, copy_rates_from_pos=lambda s, tf, pos, n: rates_np[-n:],
+        symbol_info=lambda s: types.SimpleNamespace(digits=2), symbol_info_tick=lambda s: None, last_error=lambda: (0, ''))
+    ns = remote(m)
+    out = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'ema20': 30, 'rsi': 9, 'atr': 7, 'hma': 55, 'bogus': 5}))
+    closes = [r['close'] for r in rates]
+    assert out['periods'] == {'hma': 55, 'ema20': 30, 'ema50': 50, 'ema200': 200, 'rsi': 9, 'atr': 7}
+    assert out['ema20'][-1][1] == pytest.approx(ref_ema(closes, 30), rel=1e-6)
+    assert out['rsi'][-1][1] == pytest.approx(ref_rsi(closes, 9), rel=1e-9)
+    assert out['atr'][-1][1] == pytest.approx(ref_atr(rates, 7), rel=1e-9)
+    big = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'ema20': 9999, 'rsi': 1}))
+    assert big['periods']['ema20'] == 400 and big['periods']['rsi'] == 2

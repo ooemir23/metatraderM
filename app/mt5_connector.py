@@ -391,10 +391,16 @@ def _chart_quote(symbol):
     tick = mt5.symbol_info_tick(symbol)
     return {"bid": float(tick.bid), "ask": float(tick.ask), "time": int(tick.time)} if tick else None
 
-def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server=""):
+CHART_PERIODS = {"hma": 21, "ema20": 20, "ema50": 50, "ema200": 200, "rsi": 14, "atr": 14}   # slot names; the period is user-set
+
+def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server="", periods=None):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
+    P = dict(CHART_PERIODS)
+    for k, v in (periods or {}).items():
+        if k in P:
+            P[k] = max(2, min(int(v), 400))
     bars = max(50, min(int(bars), 3000))
     rates, err = _chart_rates(symbol, tf, bars + CHART_WARMUP)
     if err:
@@ -410,9 +416,10 @@ def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server=""):
         "digits": int(sinfo.digits) if sinfo else 5,
         "candles": [[times[i], float(rates[i]["open"]), float(rates[i]["high"]), float(rates[i]["low"]),
                      float(rates[i]["close"]), int(rates[i]["tick_volume"])] for i in range(cut, len(rates))],
-        "ema20": line(_ema_series(closes, 20)), "ema50": line(_ema_series(closes, 50)),
-        "ema200": line(_ema_series(closes, 200)), "hma": line(_hma_series(closes, 21)),
-        "rsi": line(_rsi_series(closes, 14)), "atr": line(_atr_series(rates, 14)),
+        "ema20": line(_ema_series(closes, P["ema20"])), "ema50": line(_ema_series(closes, P["ema50"])),
+        "ema200": line(_ema_series(closes, P["ema200"])), "hma": line(_hma_series(closes, P["hma"])),
+        "rsi": line(_rsi_series(closes, P["rsi"])), "atr": line(_atr_series(rates, P["atr"])),
+        "periods": P,
         "quote": _chart_quote(symbol),
     }, allow_nan=False)
 
@@ -823,9 +830,10 @@ class MT5Connector:
             f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
         )
 
-    def fetch_chart(self, symbol: str, tf: str = "H1", bars: int = 500) -> Dict[str, Any]:
+    def fetch_chart(self, symbol: str, tf: str = "H1", bars: int = 500, periods: Dict[str, int] | None = None) -> Dict[str, Any]:
         return self._run_remote(
-            f"fetch_chart({str(symbol)!r}, {str(tf)!r}, {int(bars)}, {self.login_id}, {self.password!r}, {self.server!r})",
+            f"fetch_chart({str(symbol)!r}, {str(tf)!r}, {int(bars)}, {self.login_id}, {self.password!r}, {self.server!r}, "
+            f"{ {k: int(v) for k, v in (periods or {}).items()}!r})",
             channel="chart",
         )
 

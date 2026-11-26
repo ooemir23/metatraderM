@@ -117,3 +117,10 @@ def test_log_says_why_an_opportunity_was_not_opened(run_autopilot, tmp_path):
     conn, res = run_autopilot(history_auto=False)            # 40 % < 75 %, setting off
     db = CoachDB(str(tmp_path / "cFalse40.db"))
     assert any("güven %40 < %75" in l["message"] for l in db.list_logs(25))
+
+
+def test_chart_period_query_is_parsed_safely(monkeypatch, tmp_path):
+    monkeypatch.setenv("COACH_DB_PATH", str(tmp_path / "coach.db"))
+    from app.main import _parse_periods
+    assert _parse_periods("hma:200,ema20:9,rsi:abc,bogus:5,atr:-3,ema50:9999") == {"hma": 200, "ema20": 9, "ema50": 400}
+    assert _parse_periods("") == {}

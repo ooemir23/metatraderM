@@ -435,14 +435,26 @@ def live(_: str = Depends(verify_auth)) -> Any:
 
 
 CHART_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"]
+CHART_PERIOD_KEYS = ("hma", "ema20", "ema50", "ema200", "rsi", "atr")
+
+
+def _parse_periods(raw: str) -> Dict[str, int]:
+    """"hma:21,ema20:20" -> {"hma": 21, "ema20": 20}; unknown keys and non-numbers are dropped, periods kept in 2..400."""
+    out: Dict[str, int] = {}
+    for part in raw.split(","):
+        k, _, v = part.partition(":")
+        if k.strip() in CHART_PERIOD_KEYS and v.strip().isdigit():
+            out[k.strip()] = max(2, min(int(v), 400))
+    return out
 
 
 @app.get("/api/chart")
 def chart(symbol: str = Query(..., min_length=1, max_length=40), tf: str = Query("H1"),
-          bars: int = Query(500, ge=50, le=3000), _: str = Depends(verify_auth)) -> Any:
+          bars: int = Query(500, ge=50, le=3000), periods: str = Query("", max_length=120),
+          _: str = Depends(verify_auth)) -> Any:
     if tf.upper() not in CHART_TFS:
         raise HTTPException(status_code=400, detail="Geçersiz zaman dilimi")
-    res = connector.fetch_chart(symbol, tf.upper(), bars)
+    res = connector.fetch_chart(symbol, tf.upper(), bars, _parse_periods(periods))
     if not res.get("ok"):
         raise HTTPException(status_code=503, detail=res.get("error", "Grafik verisi alınamadı"))
     return res

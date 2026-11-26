@@ -547,6 +547,9 @@
     .kpi-link { cursor: pointer; transition: background .15s; }
     .kpi-link:hover { background: var(--surface-2); }
     .kpi-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .ind-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ind-row .per { width: 62px; min-height: 26px; padding: 2px 6px; text-align: center; font-size: 0.82rem; }
+    .modal-details { max-height: 62vh; overflow: auto; }
 </style>
 </head>
 <body class="loading">
@@ -669,10 +672,12 @@
                 <details class="chart-ind">
                   <summary>Göstergeler</summary>
                   <div class="chart-tog">
-                    <label><input type="checkbox" data-ind="ema20" checked> EMA (20)</label>
-                    <label><input type="checkbox" data-ind="ema50" checked> EMA (50)</label>
-                    <label><input type="checkbox" data-ind="ema200"> EMA (200)</label>
-                    <label><input type="checkbox" data-ind="hma" checked> HMA (21)</label>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="hma" checked> HMA</label><input class="per" type="number" min="2" max="400" step="1" data-per="hma" title="Periyot" aria-label="HMA periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="ema20" checked> EMA 1</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema20" title="Periyot" aria-label="EMA 1 periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="ema50" checked> EMA 2</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema50" title="Periyot" aria-label="EMA 2 periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="ema200"> EMA 3</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema200" title="Periyot" aria-label="EMA 3 periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="rsi" checked> RSI</label><input class="per" type="number" min="2" max="400" step="1" data-per="rsi" title="Periyot" aria-label="RSI periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="atr" checked> ATR</label><input class="per" type="number" min="2" max="400" step="1" data-per="atr" title="Periyot" aria-label="ATR periyodu"></div>
                     <label><input type="checkbox" data-ind="vol"> Hacim</label>
                     <label><input type="checkbox" data-ind="rsi" checked> RSI (14)</label>
                     <label><input type="checkbox" data-ind="atr"> ATR (14)</label>
@@ -1145,21 +1150,83 @@
       }
       return groups.map(g => `${g.from === g.to ? DAY_TR[g.from] : DAY_TR[g.from] + "–" + DAY_TR[g.to]} ${g.txt}`);
     }
+    /* World exchanges (general weekday hours in each exchange's own time zone, DST handled by Intl; public holidays and
+       lunch breaks are not included) and per-symbol countdowns from the MT5-derived sessions. Shown in Turkey time. */
+    const EXCHANGES = [
+      { name: "Sidney (ASX)", tz: "Australia/Sydney", open: [10, 0], close: [16, 0] },
+      { name: "Tokyo (TSE)", tz: "Asia/Tokyo", open: [9, 0], close: [15, 30] },
+      { name: "Frankfurt (Xetra)", tz: "Europe/Berlin", open: [9, 0], close: [17, 30] },
+      { name: "Londra (LSE)", tz: "Europe/London", open: [8, 0], close: [16, 30] },
+      { name: "New York (NYSE / Nasdaq)", tz: "America/New_York", open: [9, 30], close: [16, 0] },
+    ];
+    const fmtTR = (ms, withDay) => new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", hour12: false, ...(withDay ? { weekday: "short" } : {}) }).format(new Date(ms));
+    const fmtSpan = (min) => {
+      const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+      return [d ? `${d} gün` : "", h ? `${h} sa` : "", (m || (!d && !h)) ? `${m} dk` : ""].filter(Boolean).join(" ");
+    };
+    function exchangeState(ex, nowMs) {
+      const f = new Intl.DateTimeFormat("en-GB", { timeZone: ex.tz, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+      const isOpen = (ms) => {
+        const p = Object.fromEntries(f.formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+        if (p.weekday === "Sat" || p.weekday === "Sun") return false;
+        const t = (Number(p.hour) % 24) * 60 + Number(p.minute);
+        return t >= ex.open[0] * 60 + ex.open[1] && t < ex.close[0] * 60 + ex.close[1];
+      };
+      const start = Math.floor(nowMs / 60000) * 60000, open = isOpen(start);
+      let change = null;                                      // first minute where the state flips (max 10 days)
+      for (let m = 1; m <= 14400 && change === null; m++) if (isOpen(start + m * 60000) !== open) change = m;
+      let second = null;                                      // and the flip after that
+      if (change !== null) for (let m = change + 1; m <= change + 14400 && second === null; m++) if (isOpen(start + m * 60000) === open) second = m;
+      return { open, change, second, start };
+    }
+    function exchangeRow(ex, nowMs) {
+      const s = exchangeState(ex, nowMs);
+      if (s.change === null) return [ex.name, "-"];
+      const at = s.start + s.change * 60000, next = s.second === null ? null : s.start + s.second * 60000;
+      const hhmm = (a, b) => `${String(a).padStart(2, "0")}:${String(b).padStart(2, "0")}`;
+      const status = s.open
+        ? `<span class="pos">● Açık</span> · kapanışa <b>${fmtSpan(s.change)}</b> (${fmtTR(at, true)} TR)`
+        : `<span class="neg">● Kapalı</span> · açılışa <b>${fmtSpan(s.change)}</b> (${fmtTR(at, true)} TR)`;
+      const sess = `Seans: ${hhmm(...ex.open)}–${hhmm(...ex.close)} yerel`;
+      return [ex.name, `<span style="font-weight:400;display:block;text-align:right;">${status}<br>${sess}${next ? ` · sonraki ${s.open ? "açılış" : "kapanış"} ${fmtTR(next, true)} TR` : ""}</span>`];
+    }
+    /* Next open / close of a symbol from its MT5-derived weekly sessions (broker clock seconds). */
+    function symbolCountdown(sessions, serverOffsetSec) {
+      if (!sessions || !Object.keys(sessions).length) return "";
+      const nowUtc = Math.floor(Date.now() / 1000), nowB = nowUtc + serverOffsetSec;
+      const day0 = Math.floor(nowB / 86400) * 86400;
+      const spans = [];
+      for (let d = -1; d <= 8; d++) {
+        const dow = (Math.floor(day0 / 86400) + d + 3) % 7;
+        (sessions[String(((dow % 7) + 7) % 7)] || []).forEach(([a, b]) => {
+          const s0 = day0 + d * 86400 + a * 60, e0 = day0 + d * 86400 + b * 60, last = spans[spans.length - 1];
+          if (last && last[1] === s0) last[1] = e0; else spans.push([s0, e0]);   // 24:00 -> 00:00 is one session
+        });
+      }
+      const cur = spans.find(([a, b]) => nowB >= a && nowB < b), nxt = spans.find(([a]) => a > nowB);
+      const tr = (bSec) => fmtTR((bSec - serverOffsetSec) * 1000, true);
+      if (cur) return `kapanışa <b>${fmtSpan(Math.round((cur[1] - nowB) / 60))}</b> (${tr(cur[1])} TR)`;
+      if (nxt) return `açılışa <b>${fmtSpan(Math.round((nxt[0] - nowB) / 60))}</b> (${tr(nxt[0])} TR)`;
+      return "";
+    }
     window.openHours = async () => {
       if (!watchlistSymbols.length) { showErr("İzleme listesi boş."); return; }
       let r;
       try { r = await api(`/api/market-hours?sessions=1&symbols=${encodeURIComponent(watchlistSymbols.join(","))}`); }
       catch (e) { showErr(e.message); return; }
-      const off = Math.round((r.server_offset || 0) / 3600), shift = 3 - off;
-      const rows = r.symbols.map(x => {
+      const offSec = r.server_offset || 0, off = Math.round(offSec / 3600), shift = 3 - off, nowMs = Date.now();
+      const rows = [["<b>Dünya borsaları</b>", `<span style="font-weight:400;color:var(--muted);">Türkiye saati · genel seans, resmî tatil yok</span>`]];
+      EXCHANGES.forEach(ex => rows.push(exchangeRow(ex, nowMs)));
+      rows.push(["<b>İzleme listesi</b>", `<span style="font-weight:400;color:var(--muted);">MT5 sunucu saati · son 4 haftanın mumlarından</span>`]);
+      r.symbols.forEach(x => {
         const where = x.exchange || x.path.split("\\").filter(Boolean).slice(0, -1).join(" / ") || x.path || "-";
-        const lines = hoursLines(x.sessions);
-        return [`${x.symbol} <span class="${x.market_open ? "pos" : "neg"}">● ${x.market_open ? "Açık" : "Kapalı"}</span>`,
-          `<span style="font-weight:400;display:block;text-align:right;">${x.description || ""}<br>Borsa / grup: ${where}<br>${lines.length ? lines.join("<br>") : "Saat bilgisi bulunamadı"}</span>`];
+        const lines = hoursLines(x.sessions), cd = symbolCountdown(x.sessions, offSec);
+        rows.push([`${x.symbol} <span class="${x.market_open ? "pos" : "neg"}">● ${x.market_open ? "Açık" : "Kapalı"}</span>`,
+          `<span style="font-weight:400;display:block;text-align:right;">${x.description || ""}<br>Borsa / grup: ${where}${cd ? `<br>${cd}` : ""}<br>${lines.length ? lines.join("<br>") : "Saat bilgisi bulunamadı"}</span>`]);
       });
       openConfirmModal({
         title: "Piyasa saatleri",
-        subtitle: `Saatler MT5 sunucu saatidir (UTC${off >= 0 ? "+" : ""}${off}). Türkiye saati = sunucu ${shift >= 0 ? "+" : ""}${shift} saat. Saatler son 4 haftanın MT5 mumlarından çıkarılır.`,
+        subtitle: `Sunucu saati UTC${off >= 0 ? "+" : ""}${off}; Türkiye saati = sunucu ${shift >= 0 ? "+" : ""}${shift} saat.`,
         rows, confirmText: "Tamam", confirmClass: "primary",
       });
     };
@@ -1978,7 +2045,11 @@
     /* shortcut: MT5 default scheme colours from memory, not read from a terminal; compare with a real MT5 chart and edit here. */
     const MT5C = { bg: "#000000", text: "#d0d0d0", grid: "#2b2b2b", up: "#00ff00", down: "#ff0000", bid: "#ff5050", ask: "#e8a000", hl: "#e0b341",
       ind: { hma: "#ffd400", ema20: "#ff0000", ema50: "#1e90ff", ema200: "#ff00ff", rsi: "#1e90ff", atr: "#20b2aa" } };
-    const IND_NAME = { hma: "HMA (21)", ema20: "EMA (20)", ema50: "EMA (50)", ema200: "EMA (200)", rsi: "RSI (14)", atr: "ATR (14)" };
+    const IND_BASE = { hma: "HMA", ema20: "EMA", ema50: "EMA", ema200: "EMA", rsi: "RSI", atr: "ATR" };
+    const PER_DEFAULT = { hma: 21, ema20: 20, ema50: 50, ema200: 200, rsi: 14, atr: 14 };
+    let chPer = { ...PER_DEFAULT };
+    try { Object.assign(chPer, JSON.parse(localStorage.getItem("mevo_chart_periods") || "{}")); } catch (e) {}
+    const indName = (k) => `${IND_BASE[k]} (${chPer[k]})`;
     const ch = { ask: null, bid: null, hl: [], q: null, chart: null, s: {}, lines: [], tf: "H1", symbol: "", on: false, last: 0, busy: false, full: 0, data: null, digits: 5, inds: {} };
     try { ch.inds = JSON.parse(localStorage.getItem("mevo_chart_inds") || "{}"); ch.tf = localStorage.getItem("mevo_chart_tf") || "H1"; } catch (e) {}
 
@@ -2013,7 +2084,7 @@
       $("chInds").innerHTML = ["hma", "ema20", "ema50", "ema200", "rsi", "atr"].filter(k => ch.s[k]).map(k => {
         const d = param && param.time ? param.seriesData.get(ch.s[k]) : null;
         const val = d ? d.value : ((ch.data[k] || []).slice(-1)[0] || [])[1];
-        return val === undefined ? "" : `<div style="color:${MT5C.ind[k]}">${IND_NAME[k]} ${Number(val).toFixed(k === "rsi" ? 2 : ch.digits)}</div>`;
+        return val === undefined ? "" : `<div style="color:${MT5C.ind[k]}">${indName(k)} ${Number(val).toFixed(k === "rsi" ? 2 : ch.digits)}</div>`;
       }).join("");
     }
 
@@ -2242,7 +2313,7 @@
     async function chLoad(keepRange) {
       if (!ch.symbol) return;
       try {
-        const d = await api(`/api/chart?symbol=${encodeURIComponent(ch.symbol)}&tf=${ch.tf}&bars=1000`);
+        const d = await api(`/api/chart?symbol=${encodeURIComponent(ch.symbol)}&tf=${ch.tf}&bars=1000&periods=${Object.entries(chPer).map(([k, v]) => k + ":" + v).join(",")}`);
         if (d.symbol !== ch.symbol || d.tf !== ch.tf) return;   // user switched while loading
         chApply(d, keepRange); ch.full = Date.now();
       } catch (e) { $("chMsg").textContent = e.message; }
@@ -2336,6 +2407,15 @@
     document.querySelectorAll(".chart-tog [data-ind]").forEach(cb => {
       const k = cb.dataset.ind; if (k in ch.inds) cb.checked = !!ch.inds[k];
       cb.onchange = () => { ch.inds[k] = cb.checked; try { localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds)); } catch (x) {} if (ch.data) chApply(ch.data, true); };
+    });
+    document.querySelectorAll(".chart-tog [data-per]").forEach(inp => {
+      const k = inp.dataset.per; inp.value = chPer[k];
+      inp.onchange = () => {
+        const v = Math.max(2, Math.min(400, parseInt(inp.value, 10) || PER_DEFAULT[k]));
+        inp.value = v; chPer[k] = v;
+        try { localStorage.setItem("mevo_chart_periods", JSON.stringify(chPer)); } catch (x) {}
+        chLoad(true);   // the series are computed on the MT5 side with the new period
+      };
     });
     setInterval(chTick, 1000);
     setInterval(() => { if (!document.hidden) loadHours(); }, 30000);
