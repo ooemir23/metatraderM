@@ -789,6 +789,10 @@
                 <div class="field"><label for="apMaxPos">Maks. açık pozisyon</label><input id="apMaxPos" type="number" min="1" max="10" /></div>
                 <div class="field"><label for="apDailyLoss">Günlük zarar limiti</label><input id="apDailyLoss" type="number" step="10" /></div>
               </div>
+              <label class="switch-row" for="apAutoScan" title="Kapalıyken fırsatlar yalnızca 'Fırsatları şimdi tara' ile yenilenir">
+                <input id="apAutoScan" type="checkbox" />
+                <span>Fırsatları otomatik tara <span class="muted" style="font-weight:500;">(otopilot kapalıyken de, tarama sıklığında; emir açmaz)</span></span>
+              </label>
               <label class="switch-row" for="apHistAuto" title="Açıkken, geçmişteki benzer işlemlerinizin çoğu kârlıysa fırsat otomatik açılır">
                 <input id="apHistAuto" type="checkbox" />
                 <span>Geçmişte kârlı benzer fırsatta otomatik işlem aç <span class="muted" style="font-weight:500;">(en az 5 benzer işlemin %60'ı kârlıysa, min. güvene bakmadan)</span></span>
@@ -1422,6 +1426,7 @@
         if (!silent || !activeId.startsWith("ap")) {
           $("apEnabled").checked = !!ap.enabled;
           $("apHistAuto").checked = !!ap.history_auto;
+          $("apAutoScan").checked = ap.auto_scan !== false;
           $("apBadge").textContent = ap.enabled ? "AKTİF" : "KAPALI";
           $("apBadge").className = `badge ${ap.enabled ? 'b-BUY' : 'b-WAIT'}`;
           if (ap.entry_tf) $("apEntryTf").value = ap.entry_tf;
@@ -1604,7 +1609,7 @@
             lot_size: Number($("apLot").value), max_lot: Number($("apMaxLot").value),
             max_open_positions: Number($("apMaxPos").value), daily_loss_limit: Number($("apDailyLoss").value),
             min_confidence: Number($("apMinConf").value), interval_minutes: Number($("apInterval").value),
-            history_auto: $("apHistAuto").checked,
+            history_auto: $("apHistAuto").checked, auto_scan: $("apAutoScan").checked,
           }),
         });
         renderLogs(res.logs); showOk("Otopilot ayarları kaydedildi."); loadDashboard(false);
@@ -1752,7 +1757,7 @@
             enabled: false, risk_mode: ap.risk_mode, entry_tf: ap.entry_tf, trend_tf: ap.trend_tf,
             lot_size: ap.lot_size, max_lot: ap.max_lot, max_open_positions: ap.max_open_positions,
             daily_loss_limit: ap.daily_loss_limit, min_confidence: ap.min_confidence, interval_minutes: ap.interval_minutes,
-            history_auto: !!ap.history_auto,
+            history_auto: !!ap.history_auto, auto_scan: ap.auto_scan !== false,
           }),
         });
         renderLogs(res.logs); showOk("Otopilot durduruldu."); loadDashboard(false);

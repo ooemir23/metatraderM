@@ -306,6 +306,7 @@ class AutopilotConfigRequest(BaseModel):
     min_confidence: int
     interval_minutes: int
     history_auto: bool = False
+    auto_scan: bool = True
 
 
 @app.get("/api/health")

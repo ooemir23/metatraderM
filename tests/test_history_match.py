@@ -101,3 +101,13 @@ def test_setting_off_keeps_the_confidence_rule(run_autopilot):
     conn, res = run_autopilot(history_auto=False)
     assert res["opportunities"][0]["history"]["strong"] is True        # still shown on the card
     assert conn.orders == []                                           # but 40 % < 75 % opens nothing
+
+
+def test_scan_due_follows_enabled_or_auto_scan():
+    due = MevOAutopilot._scan_due
+    assert due({"enabled": False, "auto_scan": True}, False, 900, 900) is True      # opportunities refresh with the autopilot off
+    assert due({"enabled": False, "auto_scan": True}, False, 100, 900) is False     # not yet due
+    assert due({"enabled": False, "auto_scan": False}, False, 9999, 900) is False   # switched off
+    assert due({"enabled": True, "auto_scan": False}, False, 900, 900) is True      # a running autopilot always scans
+    assert due({"enabled": True}, True, 0, 900) is True                             # forced scan
+    assert due({"enabled": False, "auto_scan": False}, True, 0, 900) is False

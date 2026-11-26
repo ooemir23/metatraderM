@@ -100,6 +100,11 @@ class MevOAutopilot:
         self._stop.set()
         self._wake.set()
 
+    @staticmethod
+    def _scan_due(cfg: Dict[str, Any], forced: bool, since_last: float, interval_sec: int) -> bool:
+        """The autopilot scans on its interval; with auto_scan on, opportunities refresh the same way while it is off."""
+        return bool(cfg.get("enabled") or cfg.get("auto_scan", True)) and (forced or since_last >= interval_sec)
+
     def _loop(self) -> None:
         last_run = 0.0
         while not self._stop.is_set():
@@ -108,11 +113,11 @@ class MevOAutopilot:
             forced = self._wake.is_set()
             if forced:
                 self._wake.clear()
-            if cfg.get("enabled") and (forced or (time.time() - last_run >= interval_sec)):
+            if self._scan_due(cfg, forced, time.time() - last_run, interval_sec):
                 last_run = time.time()
                 try:
-                    res = self.run_once(execute_trades=True)
-                    if res.get("ok") and not res.get("actions_taken"):
+                    res = self.run_once(execute_trades=True)   # places orders only while cfg["enabled"]
+                    if cfg.get("enabled") and res.get("ok") and not res.get("actions_taken"):
                         syms = ", ".join(o["symbol"] for o in res.get("opportunities", [])) or cfg.get("symbols", "")
                         self.db.add_log("INFO", f"Otopilot taradı ({syms}) · Mod:{cfg.get('risk_mode','normal')} · Yeni işlem açılmadı.")
                 except Exception as exc:
