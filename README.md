@@ -32,10 +32,10 @@ işlem açar.
 ## Risk modları
 | Mod | Lot | En fazla lot | En fazla pozisyon | Günlük zarar sınırı | En düşük güven | Zaman dilimleri |
 |---|---|---|---|---|---|---|
-| Çılgın | 0.15 | 0.50 | 5 | 1200 | %55 | M5 / M15 |
-| Riskli | 0.10 | 0.30 | 4 | 800 | %65 | M5 / H1 |
-| Normal | 0.05 | 0.20 | 3 | 500 | %75 | M15 / H1 |
-| Garantici | 0.03 | 0.10 | 2 | 300 | %82 | M15 / H4 |
+| Çılgın | 0.15 | 0.50 | 5 | 1200 | %55 | H1 / H4 |
+| Riskli | 0.10 | 0.30 | 4 | 800 | %65 | H1 / H4 |
+| Normal | 0.05 | 0.20 | 3 | 500 | %75 | H1 / H4 |
+| Garantici | 0.03 | 0.10 | 2 | 300 | %82 | H1 / H4 |
 | Güvenli | 0.02 | 0.05 | 1 | 150 | %88 | H1 / H4 |
 
 Değerler moddan sonra panelde ayrıca değiştirilebilir.

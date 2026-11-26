@@ -130,19 +130,19 @@ def chat_with_coach(
 MODE_PROMPTS: Dict[str, str] = {
     "cilgin": (
         "AKTİF MOD: ÇILGIN (MURAT) — Çok agresif, yüksek risk/yüksek getiri modu. "
-        "Kısa vadeli M15 kırılımlarını, sert momentum dalgalarını ve yüksek getirili (2.5–4.0x ATR TP, 1.0–1.5x ATR SL) "
+        "Kısa vadeli giriş mumu kırılımlarını, sert momentum dalgalarını ve yüksek getirili (2.5–4.0x ATR TP, 1.0–1.5x ATR SL) "
         "fırsatları aktif şekilde yakala. Net yön sinyali varsa WAIT yerine cesurca BUY/SELL öner."
     ),
     "riskli": (
-        "AKTİF MOD: RİSKLİ — Agresif büyüme modu. M15 momentum ve H1 yön sinyallerini hızlı değerlendir, "
+        "AKTİF MOD: RİSKLİ — Agresif büyüme modu. giriş mumu momentumu ve trend mumu yön sinyallerini hızlı değerlendir, "
         "1.2x ATR SL ve 2.0–3.0x ATR TP hedefleriyle fırsatları öne çıkar."
     ),
     "normal": (
-        "AKTİF MOD: NORMAL — Standart dengeli mod. M15 ve H1 trend/momentum uyumu ara, "
+        "AKTİF MOD: NORMAL — Standart dengeli mod. giriş ve trend mumu uyumu ara, "
         "1.3–1.5x ATR SL ve 2.0–2.5x ATR TP (en az 1.4 R:R) ile dengeli işlemler öner; belirsiz piyasada WAIT ver."
     ),
     "garantici": (
-        "AKTİF MOD: GARANTİCİ (ONUR) — Yüksek seçicilik modu. Yalnızca H1 ve M15 trendi tam uyumluysa, "
+        "AKTİF MOD: GARANTİCİ (ONUR) — Yüksek seçicilik modu. Yalnızca giriş ve trend mumu tam uyumluysa, "
         "RSI aşırı bölgede değilse ve net destek/direnç kırılımı/geri çekilmesi varsa BUY/SELL ver; aksi halde WAIT ver."
     ),
     "guvenli": (
