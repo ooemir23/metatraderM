@@ -494,7 +494,38 @@
       .modal-row input, .modal-row select { width: 120px; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-  </style>
+      /* Compact top area (title row, account strip, watchlist) */
+    .main { padding-top: 12px; }
+    .page-head { align-items: center; margin-bottom: 8px; }
+    .page-title { font-size: 1.15rem; }
+    .page-sub { display: none; }
+    .kpis { margin-bottom: 8px; }
+    .kpi { padding: 6px 12px; flex-basis: 100px; }
+    .kpi .k { font-size: 0.62rem; }
+    .kpi strong { margin-top: 0; font-size: 0.95rem; }
+    .watchbar { padding: 5px 10px; margin-bottom: 10px; gap: 8px; }
+    .watchbar .wl-label span { display: none; }
+    .watchbar .sym-picker input { padding-top: 5px; padding-bottom: 5px; min-height: 0; }
+    .head-tools select, .head-tools button { min-height: 34px; padding-top: 4px; padding-bottom: 4px; }
+    /* status / period / refresh live in the sidebar, above the account card */
+    .side-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+    .side-status .conn { padding: 3px 9px; font-size: 0.7rem; }
+    .side-status select { flex: 1 1 0; min-width: 0; width: auto; min-height: 28px; padding: 2px 6px; font-size: 0.76rem; }
+    .side-status button { min-height: 28px; padding: 2px 8px; font-size: 0.72rem; white-space: nowrap; gap: 5px !important; }
+    .side-status button .i { width: 13px; height: 13px; }
+    /* Slim one-line account strip, no page title (the sidebar shows the active tab) */
+    .page-head > div:first-child { display: none; }
+    .page-head { margin: 0; justify-content: flex-end; }
+    .head-tools { min-height: 0; }
+    .kpis { margin-bottom: 6px; }
+    .kpi { display: flex; align-items: center; gap: 7px; padding: 3px 12px; flex: 0 1 auto; }
+    .kpi .k { font-size: 0.64rem; white-space: nowrap; }
+    .kpi strong { font-size: 0.88rem; }
+    #lossKpi .bar { width: 46px; margin: 0; }
+    .kpi.ap-kpi > div:nth-child(2) { gap: 6px !important; }
+    .kpi.ap-kpi .ap-mode { margin: 0; font-size: 0.7rem; }
+    .kpi.ap-kpi .sm { padding: 1px 8px; min-height: 22px; font-size: 0.7rem; }
+</style>
 </head>
 <body class="loading">
   <!-- Simge seti -->
@@ -531,6 +562,16 @@
         <button class="nav-tab" data-tab="chat" onclick="switchView('chat')"><svg class="i"><use href="#i-chat"/></svg><span class="grow">MevO Sohbet</span></button>
       </nav>
       <div class="side-foot">
+        <div class="side-status">
+          <span id="connPill" class="conn" role="status">Canlı · 10 sn</span>
+          <label class="sr-only" for="daysSelect">Dönem</label>
+          <select id="daysSelect" title="Analiz dönemi">
+            <option value="30">Son 30 gün</option>
+            <option value="90" selected>Son 90 gün</option>
+            <option value="180">Son 180 gün</option>
+          </select>
+          <button id="refreshBtn" type="button" title="Şimdi yenile" style="display:inline-flex;align-items:center;gap:7px;"><svg class="i"><use href="#i-refresh"/></svg> <span id="lastUpd">Yenile</span></button>
+        </div>
         <button class="acct-card" type="button" onclick="openAccountModal()" aria-haspopup="dialog" title="Hesap, şifre ve kullanıcılar">
           <div class="k">MT5 Hesabı</div>
           <div class="v" id="accountMeta">Bağlanıyor...</div>
@@ -562,14 +603,6 @@
         </div>
         <div class="head-tools">
           <button id="oppBell" class="opp-bell" type="button" hidden onclick="goOpportunities()" title="Fırsatlara git"><svg class="i"><use href="#i-bell"/></svg><span class="n js-opp-badge">0</span><span>fırsat</span></button>
-          <span id="connPill" class="conn" role="status">Canlı · 10 sn</span>
-          <label class="sr-only" for="daysSelect">Dönem</label>
-          <select id="daysSelect" title="Analiz dönemi">
-            <option value="30">Son 30 gün</option>
-            <option value="90" selected>Son 90 gün</option>
-            <option value="180">Son 180 gün</option>
-          </select>
-          <button id="refreshBtn" type="button" title="Şimdi yenile" style="display:inline-flex;align-items:center;gap:7px;"><svg class="i"><use href="#i-refresh"/></svg> <span id="lastUpd">Yenile</span></button>
         </div>
       </header>
 
@@ -1276,7 +1309,7 @@
         const a = d.account, s = d.analysis.summary, m = d.analysis.mistakes, ap = d.autopilot;
 
         /* Top Bar Pills */
-        $("accountMeta").textContent = `${a.login} · ${a.server}`;
+        $("accountMeta").textContent = String(a.login);
         $("topBalance").textContent = `${a.balance.toFixed(2)} ${a.currency}`;
         $("topEquity").textContent = `${a.equity.toFixed(2)} ${a.currency}`;
         $("topOpenPnl").textContent = `${fmt(a.profit)} ${a.currency}`;
@@ -2169,6 +2202,7 @@
       cb.onchange = () => { ch.inds[k] = cb.checked; try { localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds)); } catch (x) {} if (ch.data) chApply(ch.data, true); };
     });
     setInterval(chTick, 1000);
+    window.onChartView($("view-trade").classList.contains("active"));   // the first switchView ran before this existed
 
     /* Fast path: /api/live (account + positions, no history) patches the numbers already on screen. */
     let liveBusy = false;
