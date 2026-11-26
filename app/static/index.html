@@ -702,8 +702,8 @@
             <div class="card">
               <div class="card-head" style="align-items:center;">
                 <div class="seg" role="tablist" aria-label="Pozisyon listesi">
-                  <button type="button" id="posTabOpen" class="seg-btn active" role="tab" aria-selected="true" onclick="switchPos('open')">Açık pozisyonlar <span class="tab-count"><span id="openCount">0</span></span></button>
-                  <button type="button" id="posTabClosed" class="seg-btn" role="tab" aria-selected="false" onclick="switchPos('closed')">Kapalı pozisyonlar <span class="tab-count"><span id="closedCount">0</span></span></button>
+                  <button type="button" id="posTabOpen" class="seg-btn active" role="tab" aria-selected="true" onclick="focusPos('open')">Açık pozisyonlar <span class="tab-count"><span id="openCount">0</span></span></button>
+                  <button type="button" id="posTabClosed" class="seg-btn" role="tab" aria-selected="false" onclick="focusPos('closed')">Kapalı pozisyonlar <span class="tab-count"><span id="closedCount">0</span></span></button>
                 </div>
                 <div id="posToolsOpen" class="tools">
                   <label class="sr-only" for="openSort">Sırala</label>
@@ -1835,6 +1835,10 @@
 
     /* Navigation shortcuts */
     function flashCard(el) { if (!el) return; el.scrollIntoView({ block: "start" }); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+    window.focusPos = (name) => {   // tab click: switch and bring the list to the top of the screen
+      switchPos(name);
+      setTimeout(() => flashCard($("posTabOpen").closest(".card")), 30);
+    };
     window.goOpenPositions = () => {
       switchView("trade"); switchPos("open");
       setTimeout(() => { const el = $("posTabOpen"); el.scrollIntoView({ behavior: "smooth", block: "start" }); flashCard(el.closest(".card")); }, 60);
