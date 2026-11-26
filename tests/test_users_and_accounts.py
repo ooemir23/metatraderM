@@ -129,8 +129,8 @@ def test_stale_cached_page_is_told_to_reload(app_env):
         assert r.status_code == 409 and "yenileyin" in r.json()["detail"]
         assert r.headers["clear-site-data"] == '"cache"'
         page = c.get("/")
-        assert page.headers["cache-control"] == "no-cache" and 'const UI_VERSION = "2"' in page.text
-        assert app_env.UI_VERSION == "2"
+        assert page.headers["cache-control"] == "no-cache" and 'const UI_VERSION = "4"' in page.text
+        assert app_env.UI_VERSION == "4"
 
 
 def _restart(monkeypatch, db_path, **env):

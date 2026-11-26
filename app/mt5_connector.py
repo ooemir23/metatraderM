@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 from typing import Any, Dict, List
 
 import rpyc
@@ -61,7 +62,7 @@ def _server_clock(configured_offset=None):
 def _server_now(configured_offset=None):
     return _server_clock(configured_offset)["now"]
 
-def fetch_mt5_snapshot(days=90, login_id=0, password="", server="", clock_offset=None):
+def fetch_mt5_snapshot(days=90, login_id=0, password="", server="", clock_offset=None, with_history=True):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
@@ -72,8 +73,9 @@ def fetch_mt5_snapshot(days=90, login_id=0, password="", server="", clock_offset
     window_cutoff_days = int(days)
     fetch_start = now - timedelta(days=window_cutoff_days + 62)
 
-    deals = mt5.history_deals_get(fetch_start, now) or ()
-    orders = mt5.history_orders_get(fetch_start, now) or ()
+    # with_history=False: the caller reuses its cached deals/orders (history is the slow part)
+    deals = (mt5.history_deals_get(fetch_start, now) or ()) if with_history else ()
+    orders = (mt5.history_orders_get(fetch_start, now) or ()) if with_history else ()
     positions = mt5.positions_get() or ()
 
     # Broker server 'now' (detected offset, not a fixed UTC+3)
@@ -155,6 +157,32 @@ def fetch_mt5_snapshot(days=90, login_id=0, password="", server="", clock_offset
         "deals": deal_list,
         "orders": order_list,
         "open_positions": open_positions,
+    }, allow_nan=False)
+
+def fetch_live(login_id=0, password="", server=""):
+    # Light real-time view: account numbers + open positions only, no history (fast path for the panel).
+    info, err = _ensure_ready(login_id, password, server)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    items = []
+    for p in (mt5.positions_get() or ()):
+        sinfo = mt5.symbol_info(p.symbol)
+        digits = int(sinfo.digits) if sinfo else 5
+        items.append({
+            "ticket": int(p.ticket), "symbol": str(p.symbol),
+            "price_current": round(float(p.price_current), digits),
+            "sl": round(float(p.sl), digits) if float(p.sl) > 0 else 0.0,
+            "tp": round(float(p.tp), digits) if float(p.tp) > 0 else 0.0,
+            "profit": round(float(p.profit), 2), "swap": round(float(p.swap), 2),
+        })
+    return json.dumps({
+        "ok": True,
+        "account": {
+            "login": int(info.login), "balance": float(info.balance), "equity": float(info.equity),
+            "profit": float(info.profit), "margin_free": float(getattr(info, "margin_free", 0.0)),
+            "margin": float(getattr(info, "margin", 0.0)), "margin_level": float(getattr(info, "margin_level", 0.0)),
+        },
+        "positions": items,
     }, allow_nan=False)
 
 # Indicators identical to MT5 (iMA EMA, iRSI, iATR; inlined because this script runs in the
@@ -289,6 +317,99 @@ def fetch_market_data(symbols, entry_tf="H1", trend_tf="H4", login_id=0, passwor
         })
     return json.dumps({"ok": True, "markets": out, "clock": {"utc_offset_hours": clock["offset"] / 3600.0,
                        "source": clock["source"], "votes": clock["votes"]}}, allow_nan=False)
+
+# --- Chart data (same indicator maths as above, as full series; bars include the forming one, like the MT5 chart)
+CHART_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"]
+CHART_WARMUP = 500   # extra bars before the visible window so EMA/RSI settle like on the MT5 chart
+
+def _ema_series(vals, period):
+    k, out, e = 2.0 / (period + 1.0), [], None
+    for v in vals:
+        e = float(v) if e is None else float(v) * k + e * (1.0 - k)
+        out.append(e)
+    return out
+
+def _rsi_series(vals, period=14):
+    out = [None] * len(vals)
+    if len(vals) < period + 1:
+        return out
+    ag = sum(max(0.0, vals[i] - vals[i - 1]) for i in range(1, period + 1)) / period
+    al = sum(max(0.0, vals[i - 1] - vals[i]) for i in range(1, period + 1)) / period
+    for i in range(period, len(vals)):
+        if i > period:
+            d = vals[i] - vals[i - 1]
+            ag = (ag * (period - 1) + max(0.0, d)) / period
+            al = (al * (period - 1) + max(0.0, -d)) / period
+        out[i] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+    return out
+
+def _atr_series(rates, period=14):
+    out = [None] * len(rates)
+    trs = [0.0]
+    for i in range(1, len(rates)):
+        h, l, pc = float(rates[i]["high"]), float(rates[i]["low"]), float(rates[i - 1]["close"])
+        trs.append(max(h, pc) - min(l, pc))
+    for i in range(period, len(rates)):
+        out[i] = sum(trs[i - period + 1:i + 1]) / period
+    return out
+
+def _chart_tf(name):
+    code = getattr(mt5, "TIMEFRAME_" + str(name).upper(), None)
+    return code if str(name).upper() in CHART_TFS else None
+
+def _chart_rates(symbol, tf, count):
+    code = _chart_tf(tf)
+    if code is None:
+        return None, "Geçersiz zaman dilimi: " + str(tf)
+    mt5.symbol_select(symbol, True)
+    rates = mt5.copy_rates_from_pos(symbol, code, 0, int(count))   # pos 0 = forming bar
+    if rates is None or len(rates) == 0:
+        return None, "Mum verisi alınamadı (" + str(symbol) + "): " + str(mt5.last_error())
+    return rates, None
+
+def _chart_quote(symbol):
+    tick = mt5.symbol_info_tick(symbol)
+    return {"bid": float(tick.bid), "ask": float(tick.ask), "time": int(tick.time)} if tick else None
+
+def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server=""):
+    info, err = _ensure_ready(login_id, password, server)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    bars = max(50, min(int(bars), 3000))
+    rates, err = _chart_rates(symbol, tf, bars + CHART_WARMUP)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    closes = [float(r["close"]) for r in rates]
+    cut = max(0, len(rates) - bars)
+    times = [int(r["time"]) for r in rates]
+    def line(vals):
+        return [[times[i], vals[i]] for i in range(cut, len(rates)) if vals[i] is not None]
+    sinfo = mt5.symbol_info(symbol)
+    return json.dumps({
+        "ok": True, "symbol": symbol, "tf": str(tf).upper(),
+        "digits": int(sinfo.digits) if sinfo else 5,
+        "candles": [[times[i], float(rates[i]["open"]), float(rates[i]["high"]), float(rates[i]["low"]),
+                     float(rates[i]["close"]), int(rates[i]["tick_volume"])] for i in range(cut, len(rates))],
+        "ema20": line(_ema_series(closes, 20)), "ema50": line(_ema_series(closes, 50)),
+        "ema200": line(_ema_series(closes, 200)),
+        "rsi": line(_rsi_series(closes, 14)), "atr": line(_atr_series(rates, 14)),
+        "quote": _chart_quote(symbol),
+    }, allow_nan=False)
+
+def fetch_chart_tail(symbol, tf="H1", login_id=0, password="", server=""):
+    # Cheap per-second update: the last two bars (forming + previous) and the live quote.
+    info, err = _ensure_ready(login_id, password, server)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    rates, err = _chart_rates(symbol, tf, 2)
+    if err:
+        return json.dumps({"ok": False, "error": err})
+    return json.dumps({
+        "ok": True,
+        "candles": [[int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]),
+                     float(r["close"]), int(r["tick_volume"])] for r in rates],
+        "quote": _chart_quote(symbol),
+    }, allow_nan=False)
 
 def switch_account(login_id, password, server):
     # Log the terminal into another MT5 account and verify it (mt5.login, then account_info).
@@ -509,30 +630,50 @@ class MT5Connector:
         raw_offset = os.environ.get("MT5_TICK_CLOCK_OFFSET_SECONDS", "").strip()
         self.clock_offset = int(raw_offset) if raw_offset else None
         self._lock = threading.Lock()
+        self._channels: Dict[str, Dict[str, Any]] = {}
+        self._history_cache: Dict[str, Any] | None = None
 
-    def _run_remote(self, expr: str) -> Dict[str, Any]:
-        with self._lock:
-            conn = stream = None
+    def _channel(self, name: str) -> Dict[str, Any]:
+        return self._channels.setdefault(name, {"lock": threading.Lock(), "conn": None, "stream": None})
+
+    @staticmethod
+    def _drop(ch: Dict[str, Any]) -> None:
+        for key in ("conn", "stream"):
+            if ch[key] is not None:
+                try:
+                    ch[key].close()
+                except Exception:
+                    pass
+            ch[key] = None
+
+    def _run_remote(self, expr: str, channel: str = "main") -> Dict[str, Any]:
+        """Run expr on MT5 over a kept-open rpyc connection (one per channel, so live polling and
+        orders never wait behind a slow scan). A dead connection is replaced before the call, never retried after it."""
+        ch = self._channel(channel)
+        with ch["lock"]:
             try:
-                stream = rpyc.SocketStream.connect(self.host, self.port, timeout=6)
-                conn = rpyc.utils.factory.connect_stream(
-                    stream,
-                    rpyc.classic.SlaveService,
-                    config={"sync_request_timeout": 25},
-                )
-                conn.execute(REMOTE_SCRIPT)
-                conn.execute(f"_ENFORCE_LOGIN = {bool(self.enforce_login)!r}")
-                raw = conn.eval(expr)
-                return json.loads(str(raw))
+                conn = ch["conn"]
+                if conn is not None:
+                    try:
+                        conn.ping(timeout=3)
+                    except Exception:
+                        self._drop(ch)
+                        conn = None
+                if conn is None:
+                    ch["stream"] = rpyc.SocketStream.connect(self.host, self.port, timeout=6)
+                    conn = ch["conn"] = rpyc.utils.factory.connect_stream(
+                        ch["stream"], rpyc.classic.SlaveService, config={"sync_request_timeout": 25},
+                    )
+                    conn.execute(REMOTE_SCRIPT)
+                enforce = bool(self.enforce_login)
+                if ch.get("enforce") != enforce:
+                    conn.execute(f"_ENFORCE_LOGIN = {enforce!r}")
+                    ch["enforce"] = enforce
+                return json.loads(str(conn.eval(expr)))
             except Exception as exc:
+                self._drop(ch)
+                ch.pop("enforce", None)
                 return {"ok": False, "error": f"MT5 RPyC bağlantı hatası ({self.host}:{self.port}): {exc}"}
-            finally:
-                for obj in (conn, stream):
-                    if obj is not None:
-                        try:
-                            obj.close()
-                        except Exception:
-                            pass
 
     def use_account(self, login: int, password: str, server: str) -> None:
         """Make every later call run on this account (the terminal is logged back in if it drifts)."""
@@ -543,14 +684,50 @@ class MT5Connector:
     def switch_account(self, login: int, password: str, server: str) -> Dict[str, Any]:
         return self._run_remote(f"switch_account({int(login)}, {str(password)!r}, {str(server)!r})")
 
-    def fetch_snapshot(self, days: int = 90) -> Dict[str, Any]:
+    def _snapshot(self, days: int, with_history: bool) -> Dict[str, Any]:
         return self._run_remote(
-            f"fetch_mt5_snapshot({int(days)}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
+            f"fetch_mt5_snapshot({int(days)}, {self.login_id}, {self.password!r}, {self.server!r}, "
+            f"{self.clock_offset!r}, {bool(with_history)})"
         )
+
+    def fetch_snapshot(self, days: int = 90, max_history_age: float = 0.0) -> Dict[str, Any]:
+        """Full snapshot. With max_history_age > 0 the slow deal/order history is reused while the open
+        positions (ticket + volume) are unchanged and the cache is younger than that many seconds."""
+        if max_history_age <= 0:
+            return self._snapshot(days, True)
+        light = self._snapshot(days, False)
+        if not light.get("ok"):
+            return light
+        key = (self.login_id, self.server, int(days),
+               tuple(sorted((p["ticket"], p["volume"]) for p in light["open_positions"])))
+        c = self._history_cache
+        if c and c["key"] == key and time.time() - c["at"] < max_history_age:
+            comm = {p["ticket"]: p["commission"] for p in c["snap"]["open_positions"]}
+            for p in light["open_positions"]:
+                p["commission"] = comm.get(p["ticket"], 0.0)
+                p["net_profit"] = round(p["profit"] + p["swap"] + p["commission"], 2)
+            light["deals"], light["orders"] = c["snap"]["deals"], c["snap"]["orders"]
+            return light
+        full = self._snapshot(days, True)
+        if full.get("ok"):
+            self._history_cache = {"key": key, "at": time.time(), "snap": full}
+        return full
 
     def fetch_market_data(self, symbols: List[str], entry_tf: str = "H1", trend_tf: str = "H4") -> Dict[str, Any]:
         return self._run_remote(
             f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
+        )
+
+    def fetch_chart(self, symbol: str, tf: str = "H1", bars: int = 500) -> Dict[str, Any]:
+        return self._run_remote(
+            f"fetch_chart({str(symbol)!r}, {str(tf)!r}, {int(bars)}, {self.login_id}, {self.password!r}, {self.server!r})",
+            channel="chart",
+        )
+
+    def fetch_chart_tail(self, symbol: str, tf: str = "H1") -> Dict[str, Any]:
+        return self._run_remote(
+            f"fetch_chart_tail({str(symbol)!r}, {str(tf)!r}, {self.login_id}, {self.password!r}, {self.server!r})",
+            channel="fast",
         )
 
     def list_symbols(self, query: str = "", limit: int = 80) -> Dict[str, Any]:
@@ -570,15 +747,21 @@ class MT5Connector:
     ) -> Dict[str, Any]:
         return self._run_remote(
             f"execute_order({symbol!r}, {direction!r}, {float(volume)}, {float(sl)}, {float(tp)}, "
-            f"{comment!r}, {int(magic)}, {self.login_id}, {self.password!r}, {self.server!r})"
+            f"{comment!r}, {int(magic)}, {self.login_id}, {self.password!r}, {self.server!r})",
+            channel="fast",
         )
 
     def modify_position(self, ticket: int, sl: float = 0.0, tp: float = 0.0) -> Dict[str, Any]:
         return self._run_remote(
-            f"modify_position_sltp({int(ticket)}, {float(sl)}, {float(tp)}, {self.login_id}, {self.password!r}, {self.server!r})"
+            f"modify_position_sltp({int(ticket)}, {float(sl)}, {float(tp)}, {self.login_id}, {self.password!r}, {self.server!r})",
+            channel="fast",
         )
 
     def close_position(self, ticket: int, volume: float = 0.0) -> Dict[str, Any]:
         return self._run_remote(
-            f"close_position_by_ticket({int(ticket)}, {float(volume)}, {self.login_id}, {self.password!r}, {self.server!r})"
+            f"close_position_by_ticket({int(ticket)}, {float(volume)}, {self.login_id}, {self.password!r}, {self.server!r})",
+            channel="fast",
         )
+
+    def fetch_live(self) -> Dict[str, Any]:
+        return self._run_remote(f"fetch_live({self.login_id}, {self.password!r}, {self.server!r})", channel="fast")

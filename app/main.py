@@ -420,7 +420,41 @@ def set_selected_symbols(req: SelectedSymbolsRequest, _: str = Depends(verify_au
     return {"watchlist_symbols": watchlist, "disabled_symbols": disabled, "selected_symbols": active, "autopilot": cfg}
 
 
-UI_VERSION = "2"   # must match UI_VERSION in static/index.html
+UI_VERSION = "4"   # must match UI_VERSION in static/index.html
+
+
+@app.get("/api/live")
+def live(_: str = Depends(verify_auth)) -> Any:
+    """Light real-time numbers (account + open positions, no history) for fast panel updates."""
+    res = connector.fetch_live()
+    if not res.get("ok"):
+        raise HTTPException(status_code=503, detail=res.get("error", "MT5 bağlantısı kurulamadı"))
+    return res
+
+
+CHART_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"]
+
+
+@app.get("/api/chart")
+def chart(symbol: str = Query(..., min_length=1, max_length=40), tf: str = Query("H1"),
+          bars: int = Query(500, ge=50, le=3000), _: str = Depends(verify_auth)) -> Any:
+    if tf.upper() not in CHART_TFS:
+        raise HTTPException(status_code=400, detail="Geçersiz zaman dilimi")
+    res = connector.fetch_chart(symbol, tf.upper(), bars)
+    if not res.get("ok"):
+        raise HTTPException(status_code=503, detail=res.get("error", "Grafik verisi alınamadı"))
+    return res
+
+
+@app.get("/api/chart/tail")
+def chart_tail(symbol: str = Query(..., min_length=1, max_length=40), tf: str = Query("H1"),
+               _: str = Depends(verify_auth)) -> Any:
+    if tf.upper() not in CHART_TFS:
+        raise HTTPException(status_code=400, detail="Geçersiz zaman dilimi")
+    res = connector.fetch_chart_tail(symbol, tf.upper())
+    if not res.get("ok"):
+        raise HTTPException(status_code=503, detail=res.get("error", "Grafik verisi alınamadı"))
+    return res
 
 
 @app.get("/api/dashboard")
@@ -432,7 +466,7 @@ def dashboard(request: Request, days: int = Query(90, ge=7, le=365), _: str = De
             {"detail": "Panel güncellendi. Yeni sürüm için sayfayı yenileyin (Ctrl+F5)."},
             status_code=409, headers={"Clear-Site-Data": '"cache"', "Cache-Control": "no-store"},
         )
-    snap = connector.fetch_snapshot(days=days)
+    snap = connector.fetch_snapshot(days=days, max_history_age=60)
     if not snap.get("ok"):
         raise HTTPException(status_code=503, detail=snap.get("error", "MT5 bağlantısı kurulamadı"))
     cfg = db.get_autopilot_settings()

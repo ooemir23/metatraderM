@@ -143,3 +143,83 @@ def test_one_bad_timestamp_cannot_decide_the_server_clock():
     assert res['clock'] == {'utc_offset_hours': 2.0, 'source': 'detected', 'votes': 3}
     m = res['markets'][0]
     assert m['market_open'] is True and 0 <= m['tick_age_seconds'] < 60
+
+
+def test_fetch_live_reports_mt5_values_without_history():
+    pos = types.SimpleNamespace(ticket=7, symbol='XAUUSD', price_current=2345.678, sl=0.0, tp=2400.0,
+                                profit=12.345, swap=-0.5)
+    info = types.SimpleNamespace(login=1, balance=1000.0, equity=1012.0, profit=12.345, margin_free=900.0)
+    m = types.SimpleNamespace(
+        initialize=lambda timeout=0: True, account_info=lambda: info, positions_get=lambda: [pos],
+        symbol_info=lambda s: types.SimpleNamespace(digits=2),
+        history_deals_get=lambda *a: pytest.fail('live path must not read history'))
+    out = json.loads(remote(m)['fetch_live']())
+    assert out['ok'] and out['account']['equity'] == 1012.0
+    assert out['positions'] == [{'ticket': 7, 'symbol': 'XAUUSD', 'price_current': 2345.68, 'sl': 0.0,
+                                 'tp': 2400.0, 'profit': 12.35, 'swap': -0.5}]
+
+
+def test_connector_keeps_connection_and_replaces_dead_one(monkeypatch):
+    opened = []
+
+    class Conn:
+        def __init__(self): self.alive, self.ran = True, []
+        def ping(self, timeout=0):
+            if not self.alive: raise EOFError
+        def execute(self, code): self.ran.append(code)
+        def eval(self, expr): return '{"ok": true}'
+        def close(self): pass
+
+    def connect_stream(stream, *a, **k):
+        opened.append(Conn()); return opened[-1]
+    monkeypatch.setattr(mt5_connector.rpyc.SocketStream, 'connect', lambda *a, **k: object())
+    monkeypatch.setattr(mt5_connector.rpyc.utils.factory, 'connect_stream', connect_stream)
+    c = mt5_connector.MT5Connector()
+    assert c.fetch_live()['ok'] and c.fetch_live()['ok']
+    assert len(opened) == 1                      # second call reused the open connection
+    opened[0].alive = False
+    assert c.fetch_live()['ok'] and len(opened) == 2   # dead one replaced before the call
+    assert c.fetch_market_data(['EURUSD'])['ok'] and len(opened) == 3  # other channel has its own
+
+
+def test_snapshot_reuses_history_until_positions_change():
+    calls = []
+    pos = [{'ticket': 1, 'volume': 0.1, 'profit': 5.0, 'swap': -1.0, 'commission': 0.0, 'net_profit': 4.0}]
+
+    c = mt5_connector.MT5Connector()
+
+    def fake(days, with_history):
+        calls.append(with_history)
+        p = dict(pos[0], commission=-0.7 if with_history else 0.0)
+        return {'ok': True, 'deals': [1] if with_history else [], 'orders': [], 'open_positions': [p]}
+    c._snapshot = fake
+    assert c.fetch_snapshot(90, max_history_age=60)['open_positions'][0]['commission'] == -0.7
+    s = c.fetch_snapshot(90, max_history_age=60)           # light call, history from cache
+    assert calls == [False, True, False] and s['deals'] == [1]
+    assert s['open_positions'][0]['net_profit'] == 3.3     # profit + swap + cached commission
+    pos[0]['volume'] = 0.05                                # partial close -> history is refetched
+    c.fetch_snapshot(90, max_history_age=60)
+    assert calls[-2:] == [False, True]
+
+
+def test_chart_series_match_mt5_indicators_and_include_forming_bar():
+    rates = bars(900, seed=3)
+    rates_np = [dict(r, tick_volume=5) for r in rates]
+    sinfo = types.SimpleNamespace(digits=2)
+    m = types.SimpleNamespace(
+        TIMEFRAME_H1=16385, initialize=lambda timeout=0: True,
+        account_info=lambda: types.SimpleNamespace(login=1), symbol_select=lambda *a: True,
+        copy_rates_from_pos=lambda s, tf, pos, n: rates_np[-n:] if pos == 0 else None,
+        symbol_info=lambda s: sinfo,
+        symbol_info_tick=lambda s: types.SimpleNamespace(bid=1.0, ask=1.1, time=5),
+        last_error=lambda: (0, ''))
+    ns = remote(m)
+    out = json.loads(ns['fetch_chart']('X', 'H1', 300))
+    closes = [r['close'] for r in rates]
+    assert len(out['candles']) == 300 and out['candles'][-1][0] == rates[-1]['time']   # forming bar included
+    assert out['ema50'][-1][1] == pytest.approx(ref_ema(closes, 50), rel=1e-6)
+    assert out['rsi'][-1][1] == pytest.approx(ref_rsi(closes, 14), rel=1e-9)
+    assert out['atr'][-1][1] == pytest.approx(ref_atr(rates, 14), rel=1e-9)
+    assert json.loads(ns['fetch_chart']('X', 'BAD'))['ok'] is False
+    tail = json.loads(ns['fetch_chart_tail']('X', 'H1'))
+    assert len(tail['candles']) == 2 and tail['quote']['bid'] == 1.0

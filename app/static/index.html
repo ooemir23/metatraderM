@@ -221,6 +221,49 @@
     .sym-item:hover { background: var(--surface-2); }
 
     /* Sayfalar */
+    .chart-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .chart-wrap:fullscreen { background: #000; padding: 10px; overflow: auto; }
+    .chart-wrap:fullscreen .chart-box { height: calc(100vh - 380px); }
+    .chart-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 8px; }
+    .chart-ind { position: relative; }
+    .chart-ind summary { cursor: pointer; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-3); font-weight: 700; font-size: 0.84rem; list-style: none; }
+    .chart-ind[open] .chart-tog { position: absolute; z-index: 20; top: 38px; left: 0; width: 220px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+    .chart-tog { display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; color: var(--text-2); }
+    .chart-tog label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .chart-legend { font-size: 0.84rem; min-height: 0; }
+    .chart-legend:not(:empty) { margin-bottom: 6px; }
+    #chTfs .seg-btn { padding: 6px 10px; font-size: 0.8rem; }
+    /* MT5 look: black chart, info block + one-click panel top-left */
+    .chart-stage { position: relative; background: #000; border: 1px solid #3a3a3a; }
+    .chart-box { width: 100%; height: min(60vh, 640px); min-height: 380px; }
+    .ch-info { position: absolute; left: 8px; top: 6px; z-index: 5; pointer-events: none; font-family: Tahoma, Arial, sans-serif; font-size: 12px; color: #fff; }
+    .ch-title { font-weight: 700; } .ch-ohlc { color: #fff; font-variant-numeric: tabular-nums; }
+    .ch-inds { color: #cfcfcf; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .ch-inds div { line-height: 1.35; }
+    .oc { pointer-events: auto; display: inline-grid; grid-template-columns: 74px 58px 74px; margin-top: 8px; border: 1px solid #555; background: #1a1a1a; }
+    .oc-btn { border: 0; padding: 4px 2px; cursor: pointer; color: #fff; font-family: inherit; }
+    .oc-btn.sell { background: #d0021b; } .oc-btn.buy { background: #1f6fe0; }
+    .oc-btn b { font-weight: 400; font-variant-numeric: tabular-nums; }
+    .oc-btn .big { font-size: 15px; } .oc-btn .mid { font-size: 19px; font-weight: 700; } .oc-btn sup { font-size: 10px; }
+    .oc input { background: #000; color: #fff; border: 0; border-left: 1px solid #555; border-right: 1px solid #555; text-align: center; width: 100%; padding: 0; font-size: 13px; }
+    /* Trade tab of the MT5 toolbox */
+    .term-tab { display: inline-block; font-weight: 700; padding: 4px 12px; border-bottom: 2px solid var(--accent); margin-bottom: 6px; }
+    .tr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    .tr-table th { text-align: right; font-weight: 600; color: var(--muted); padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .tr-table td { text-align: right; padding: 4px 8px; white-space: nowrap; border-bottom: 1px solid rgba(127,140,171,0.12); }
+    .tr-table th:first-child, .tr-table td:first-child, .tr-table th:nth-child(4), .tr-table td:nth-child(4) { text-align: left; }
+    .tr-table tbody tr { cursor: pointer; } .tr-table tbody tr:hover { background: var(--accent-soft); }
+    .tr-table tr.cur td:first-child { font-weight: 800; }
+    .tr-table .up { color: #5aa0ff; } .tr-table .dn { color: #ff5a5a; }
+    .tr-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 4px; }
+    .tr-x:hover { color: #ff5a5a; }
+    .tr-status { margin-top: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+    .tr-status b { color: var(--text); margin-right: 14px; }
+    .ch-menu { position: fixed; z-index: 1000; min-width: 260px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 6px; box-shadow: 0 14px 38px rgba(0,0,0,0.55); font-size: 0.86rem; }
+    .ch-menu button { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--text); padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+    .ch-menu button:hover { background: var(--accent-soft); }
+    .ch-menu hr { border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
+    .ch-menu .buy-i { color: #5aa0ff; } .ch-menu .sell-i { color: #ff5a5a; }
     .view { display: none; }
     .view.active { display: block; animation: fade 0.2s ease-out; }
     @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -480,7 +523,8 @@
       <nav aria-label="Bölümler" style="display:flex;flex-direction:column;gap:4px;">
         <div class="nav-label">Çalışma Alanı</div>
         <button class="nav-tab active" data-tab="trade" onclick="switchView('trade')"><svg class="i"><use href="#i-pos"/></svg><span class="grow">İşlem &amp; Pozisyonlar</span><span id="navOpenBadge" class="tab-count js-open-badge">0</span></button>
-        <button class="nav-tab" data-tab="opp" onclick="switchView('opp')"><svg class="i"><use href="#i-radar"/></svg><span class="grow">Fırsatlar &amp; Otopilot</span><span id="navOppBadge" class="tab-count js-opp-badge">0</span></button>
+        <button class="nav-tab" data-tab="chart" onclick="switchView('chart')"><svg class="i"><use href="#i-chart"/></svg><span class="grow">Grafik</span></button>
+    <button class="nav-tab" data-tab="opp" onclick="switchView('opp')"><svg class="i"><use href="#i-radar"/></svg><span class="grow">Fırsatlar &amp; Otopilot</span><span id="navOppBadge" class="tab-count js-opp-badge">0</span></button>
         <button class="nav-tab" data-tab="perf" onclick="switchView('perf')"><svg class="i"><use href="#i-chart"/></svg><span class="grow">Performans &amp; Dersler</span></button>
         <button class="nav-tab" data-tab="chat" onclick="switchView('chat')"><svg class="i"><use href="#i-chat"/></svg><span class="grow">MevO Sohbet</span></button>
       </nav>
@@ -720,6 +764,58 @@
         </section>
 
         <!-- SEKME 4: MEVO SOHBET -->
+        <section id="view-chart" class="view">
+          <div id="chWrap" class="chart-wrap">
+            <div class="card chart-main">
+              <div class="chart-bar">
+                <select id="chSymbol" title="Sembol"></select>
+                <div id="chTfs" class="seg"></div>
+                <details class="chart-ind">
+                  <summary>Göstergeler</summary>
+                  <div class="chart-tog">
+                    <label><input type="checkbox" data-ind="ema20" checked> EMA (20)</label>
+                    <label><input type="checkbox" data-ind="ema50" checked> EMA (50)</label>
+                    <label><input type="checkbox" data-ind="ema200"> EMA (200)</label>
+                    <label><input type="checkbox" data-ind="vol"> Hacim</label>
+                    <label><input type="checkbox" data-ind="rsi" checked> RSI (14)</label>
+                    <label><input type="checkbox" data-ind="atr"> ATR (14)</label>
+                    <label><input type="checkbox" data-ind="pos" checked> İşlem seviyeleri</label>
+                    <label><input type="checkbox" data-ind="grid" checked> Izgara</label>
+                    <label><input type="checkbox" data-ind="ask"> Ask çizgisi</label>
+                  </div>
+                </details>
+                <button type="button" class="sm" id="chNew" title="Yeni emir (F9)">Yeni Emir</button>
+                <button type="button" class="sm" id="chFull" title="Tam ekran">⤢ Tam ekran</button>
+              </div>
+              <div id="chMsg" class="chart-legend muted"></div>
+              <div class="chart-stage">
+                <div id="chBox" class="chart-box"></div>
+                <div class="ch-info">
+                  <div id="chTitle" class="ch-title">-</div>
+                  <div id="chOhlc" class="ch-ohlc">-</div>
+                  <div id="chInds" class="ch-inds"></div>
+                  <div class="oc" title="Tek tık işlem">
+                    <button type="button" id="ocSell" class="oc-btn sell"><b id="ocBid">-</b></button>
+                    <input id="ocLot" type="number" step="0.01" min="0.01" value="0.05" inputmode="decimal" title="Lot" />
+                    <button type="button" id="ocBuy" class="oc-btn buy"><b id="ocAsk">-</b></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card chart-term">
+              <div class="term-tab">İşlem <span class="tab-count" id="trCount">0</span></div>
+              <div class="table-wrap" style="max-height:260px;">
+                <table class="tr-table">
+                  <thead><tr><th>Sembol</th><th>Bilet</th><th>Zaman</th><th>Tür</th><th>Hacim</th><th>Fiyat</th><th>S / L</th><th>T / P</th><th>Fiyat</th><th>Swap</th><th>Kâr</th><th></th></tr></thead>
+                  <tbody id="trBody"></tbody>
+                </table>
+              </div>
+              <div id="trStatus" class="tr-status">-</div>
+            </div>
+          </div>
+          <div id="chMenu" class="ch-menu" hidden></div>
+        </section>
+
         <section id="view-chat" class="view">
           <div class="card chat-layout">
             <div class="card-head">
@@ -749,6 +845,7 @@
   <!-- ===== MOBİL ALT MENÜ ===== -->
   <nav class="bottomnav" aria-label="Bölümler">
     <button class="nav-tab active" data-tab="trade" onclick="switchView('trade')"><svg class="i"><use href="#i-pos"/></svg>Pozisyonlar<span class="tab-count js-open-badge">0</span></button>
+    <button class="nav-tab" data-tab="chart" onclick="switchView('chart')"><svg class="i"><use href="#i-chart"/></svg>Grafik</button>
     <button class="nav-tab" data-tab="opp" onclick="switchView('opp')"><svg class="i"><use href="#i-radar"/></svg>Fırsatlar<span class="tab-count js-opp-badge">0</span></button>
     <button class="nav-tab" data-tab="perf" onclick="switchView('perf')"><svg class="i"><use href="#i-chart"/></svg>Performans</button>
     <button class="nav-tab" data-tab="chat" onclick="switchView('chat')"><svg class="i"><use href="#i-chat"/></svg>Sohbet</button>
@@ -832,6 +929,7 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
 
@@ -847,11 +945,13 @@
       try { localStorage.setItem("mevo_active_tab", name); } catch (e) {}
       window.scrollTo({ top: 0 });
       const fab = $("fab"); if (fab) fab.hidden = name !== "trade";
+      if (window.onChartView) window.onChartView(name === "chart");
     };
     const VIEW_META = {
       trade: ["İşlem & Pozisyonlar", "Emir gönderin, açık pozisyonlarınızı canlı izleyin."],
       opp: ["Fırsatlar & Otopilot", "Piyasayı tarayın, otopilot ve risk modunu yönetin."],
       perf: ["Performans & Dersler", "Kapanmış işlemlerinizi, hatalarınızı ve öğrenilen kuralları inceleyin."],
+      chart: ["Grafik", "MT5 mumları (Bid), MT5 ile aynı göstergeler ve açık pozisyon seviyeleri."],
       chat: ["MevO Sohbet", "İşlem geçmişiniz hakkında yapay zekâ asistanına soru sorun."],
     };
     let savedTab = null;
@@ -966,7 +1066,7 @@
 
     // The server answers the dashboard only to this page version; an older copy left in a browser cache gets
     // a "reload" message and the browser cache is cleared (see STALE_PAGE in main.py).
-    const UI_VERSION = "2";
+    const UI_VERSION = "4";
     async function api(url, opts = {}) {
       const res = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), "X-MevO-UI": UI_VERSION } });
       if (res.status === 401) { location.href = "/login"; }
@@ -1210,6 +1310,7 @@
         const d = await api(`/api/dashboard?days=${$("daysSelect").value}`);
         cachedDashboard = d;
         setConn(true);
+        if (window.chFillSymbols) { chFillSymbols(); if (ch.on && !ch.s.candle) chLoad(false); else if (ch.on) { chPosLines(); chPanel(); } }
         const a = d.account, s = d.analysis.summary, m = d.analysis.mistakes, ap = d.autopilot;
 
         /* Top Bar Pills */
@@ -1773,8 +1874,395 @@
       catch (err) { acctMsg("userMsg", "err", humanizeError(err.message)); }
     };
 
+    /* ---------- Grafik (lightweight-charts; times are broker server clock shown as-is) ---------- */
+    const CH_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"];
+    /* shortcut: MT5 default scheme colours from memory, not read from a terminal; compare with a real MT5 chart and edit here. */
+    const MT5C = { bg: "#000000", text: "#d0d0d0", grid: "#2b2b2b", up: "#00ff00", down: "#ff0000", bid: "#ff5050", ask: "#e8a000", hl: "#e0b341",
+      ind: { ema20: "#ff0000", ema50: "#1e90ff", ema200: "#ff00ff", rsi: "#1e90ff", atr: "#20b2aa" } };
+    const IND_NAME = { ema20: "EMA (20)", ema50: "EMA (50)", ema200: "EMA (200)", rsi: "RSI (14)", atr: "ATR (14)" };
+    const ch = { ask: null, bid: null, hl: [], q: null, chart: null, s: {}, lines: [], tf: "H1", symbol: "", on: false, last: 0, busy: false, full: 0, data: null, digits: 5, inds: {} };
+    try { ch.inds = JSON.parse(localStorage.getItem("mevo_chart_inds") || "{}"); ch.tf = localStorage.getItem("mevo_chart_tf") || "H1"; } catch (e) {}
+
+    function chBuild() {
+      if (ch.chart) return true;
+      if (!window.LightweightCharts) { $("chMsg").textContent = "Grafik kütüphanesi yüklenemedi (unpkg.com tarayıcıdan erişilemiyor olabilir)."; return false; }
+      const L = LightweightCharts, css = getComputedStyle(document.documentElement);
+      const v = (n) => css.getPropertyValue(n).trim();
+      ch.chart = L.createChart($("chBox"), {
+        autoSize: true,
+        layout: { background: { color: MT5C.bg }, textColor: MT5C.text, panes: { separatorColor: "#555555" } },
+        grid: { vertLines: { color: MT5C.grid }, horzLines: { color: MT5C.grid } },
+        timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#555555" },
+        rightPriceScale: { borderColor: "#555555" },
+        crosshair: { mode: L.CrosshairMode.Normal, vertLine: { color: "#9a9a9a", style: 2, labelBackgroundColor: "#444" }, horzLine: { color: "#9a9a9a", style: 2, labelBackgroundColor: "#444" } },
+      });
+      ch.chart.subscribeCrosshairMove(chLegend);
+      $("chBox").addEventListener("contextmenu", chMenu);
+      return true;
+    }
+
+    function chFmtTime(t) { return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " "); }
+    function chLegend(param) {
+      const c = ch.s.candle; if (!c || !ch.data) return;
+      $("chMsg").textContent = "";
+      const lastC = ch.data.candles[ch.data.candles.length - 1];
+      const bar = (param && param.time && param.seriesData.get(c)) || (lastC && { time: lastC[0], open: lastC[1], high: lastC[2], low: lastC[3], close: lastC[4] });
+      if (!bar) return;
+      const f = (n) => Number(n).toFixed(ch.digits);
+      $("chTitle").textContent = `${ch.symbol},${ch.tf}`;
+      $("chOhlc").textContent = `${f(bar.open)} ${f(bar.high)} ${f(bar.low)} ${f(bar.close)}`;
+      $("chInds").innerHTML = ["ema20", "ema50", "ema200", "rsi", "atr"].filter(k => ch.s[k]).map(k => {
+        const d = param && param.time ? param.seriesData.get(ch.s[k]) : null;
+        const val = d ? d.value : ((ch.data[k] || []).slice(-1)[0] || [])[1];
+        return val === undefined ? "" : `<div style="color:${MT5C.ind[k]}">${IND_NAME[k]} ${Number(val).toFixed(k === "rsi" ? 2 : ch.digits)}</div>`;
+      }).join("");
+    }
+
+    function chOn(k, def) { return k in ch.inds ? !!ch.inds[k] : def; }
+
+    function chApply(d, keepRange) {
+      if (!chBuild()) return;
+      const L = LightweightCharts, g = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+      const range = keepRange ? ch.chart.timeScale().getVisibleLogicalRange() : null;
+      ch.data = d; ch.digits = d.digits;
+      const fmt = { type: "price", precision: d.digits, minMove: Math.pow(10, -d.digits) };
+      if (!ch.s.candle) {
+        ch.s.candle = ch.chart.addSeries(L.CandlestickSeries, {
+          upColor: MT5C.up, downColor: MT5C.down, borderVisible: true, borderUpColor: MT5C.up, borderDownColor: MT5C.down,
+          wickUpColor: MT5C.up, wickDownColor: MT5C.down,
+        }, 0);
+      }
+      ch.s.candle.applyOptions({ priceFormat: fmt });
+      ch.s.candle.setData(d.candles.map(c => ({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] })));
+      ch.last = d.candles.length ? d.candles[d.candles.length - 1][0] : 0;
+
+      const wantLine = { ema20: [MT5C.ind.ema20, 1], ema50: [MT5C.ind.ema50, 1], ema200: [MT5C.ind.ema200, 2] };
+      Object.entries(wantLine).forEach(([k, [color, w]]) => {
+        const on = chOn(k, k !== "ema200");
+        if (on && !ch.s[k]) ch.s[k] = ch.chart.addSeries(L.LineSeries, { color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmt }, 0);
+        if (!on && ch.s[k]) { ch.chart.removeSeries(ch.s[k]); delete ch.s[k]; }
+        if (ch.s[k]) ch.s[k].setData(d[k].map(x => ({ time: x[0], value: x[1] })));
+      });
+      const sub = (k, on, make) => {
+        if (on && !ch.s[k]) ch.s[k] = make();
+        if (!on && ch.s[k]) { ch.chart.removeSeries(ch.s[k]); delete ch.s[k]; }
+      };
+      sub("vol", chOn("vol", false), () => ch.chart.addSeries(L.HistogramSeries, { color: "rgba(127,140,171,0.5)", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false }, 1));
+      if (ch.s.vol) ch.s.vol.setData(d.candles.map(c => ({ time: c[0], value: c[5], color: c[4] >= c[1] ? "rgba(34,192,138,0.5)" : "rgba(242,85,90,0.5)" })));
+      sub("rsi", chOn("rsi", true), () => {
+        const s = ch.chart.addSeries(L.LineSeries, { color: MT5C.ind.rsi, lineWidth: 1, priceLineVisible: false, priceFormat: { type: "price", precision: 2, minMove: 0.01 } }, 2);
+        [30, 70].forEach(p => s.createPriceLine({ price: p, color: "rgba(127,140,171,0.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+        return s;
+      });
+      if (ch.s.rsi) ch.s.rsi.setData(d.rsi.map(x => ({ time: x[0], value: x[1] })));
+      sub("atr", chOn("atr", false), () => ch.chart.addSeries(L.LineSeries, { color: MT5C.ind.atr, lineWidth: 1, priceLineVisible: false, priceFormat: fmt }, 3));
+      if (ch.s.atr) ch.s.atr.setData(d.atr.map(x => ({ time: x[0], value: x[1] })));
+      try { ch.chart.panes().forEach((p, i) => { if (i > 0) p.setHeight(110); }); } catch (e) {}
+
+      const gOn = chOn("grid", true);
+      ch.chart.applyOptions({ grid: { vertLines: { visible: gOn }, horzLines: { visible: gOn } } });
+      chBid(d.quote); chPosLines(); chHLines(); chPanel();
+      if (range) ch.chart.timeScale().setVisibleLogicalRange(range);
+      else ch.chart.timeScale().scrollToRealTime();
+      chLegend(null);
+    }
+
+    /* One-click panel price: MT5 draws the last digit small and raised */
+    function chPx(price) {
+      const t = Number(price).toFixed(ch.digits);
+      if (ch.digits < 3) return `<span class="big">${t}</span>`;
+      return `<span class="big">${t.slice(0, -3)}</span><span class="mid">${t.slice(-3, -1)}</span><sup>${t.slice(-1)}</sup>`;
+    }
+    /* Bid / Ask lines move in place every tick; open-position levels and own horizontal lines are separate */
+    function chBid(q) {
+      if (!ch.s.candle || !q) return;
+      if (ch.bid) ch.bid.applyOptions({ price: q.bid });
+      else ch.bid = ch.s.candle.createPriceLine({ price: q.bid, color: MT5C.bid, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "" });
+      if (chOn("ask", false)) {
+        if (ch.ask) ch.ask.applyOptions({ price: q.ask });
+        else ch.ask = ch.s.candle.createPriceLine({ price: q.ask, color: MT5C.ask, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "" });
+      } else if (ch.ask) { try { ch.s.candle.removePriceLine(ch.ask); } catch (e) {} ch.ask = null; }
+      ch.q = q;
+      $("ocBid").innerHTML = chPx(q.bid); $("ocAsk").innerHTML = chPx(q.ask);
+    }
+    /* MT5 draws open positions as dotted lines labelled "#ticket buy 0.10", sl and tp */
+    function chPosLines() {
+      if (!ch.s.candle) return;
+      ch.lines.forEach(l => { try { ch.s.candle.removePriceLine(l); } catch (e) {} });
+      ch.lines = [];
+      if (!chOn("pos", true)) return;
+      const add = (price, color, title) => { if (price) ch.lines.push(ch.s.candle.createPriceLine({ price, color, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title })); };
+      ((cachedDashboard && cachedDashboard.open_positions) || []).filter(p => p.symbol === ch.symbol).forEach(p => {
+        const dir = p.direction === "BUY" ? "buy" : "sell";
+        add(p.price_open, "#9a9a9a", `#${p.ticket} ${dir} ${Number(p.volume).toFixed(2)}`);
+        add(p.sl, "#ff0000", `#${p.ticket} sl`);
+        add(p.tp, "#00c000", `#${p.ticket} tp`);
+      });
+    }
+    const chHlKey = () => `mevo_chart_hl_${ch.symbol}`;
+    function chHlGet() { try { return JSON.parse(localStorage.getItem(chHlKey()) || "[]"); } catch (e) { return []; } }
+    function chHLines() {
+      if (!ch.s.candle) return;
+      (ch.hl || []).forEach(l => { try { ch.s.candle.removePriceLine(l); } catch (e) {} });
+      ch.hl = chHlGet().map(price => ch.s.candle.createPriceLine({ price, color: MT5C.hl, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "" }));
+    }
+
+    /* Trade tab: ALL open positions like the MT5 toolbox; Fiyat/Swap/Kâr are patched every second by liveTick */
+    const trTime = (t) => new Date(t * 1000).toISOString().slice(0, 19).replace("T", " ").replace(/-/g, ".");
+    const trNum = (n, d = 2) => Number(n).toFixed(d);
+    function chPanel() {
+      const items = ((cachedDashboard && cachedDashboard.open_positions) || []);
+      $("trCount").textContent = items.length;
+      setHtml($("trBody"), items.length ? items.map(p => {
+        const d = p.digits ?? 5, dir = p.direction === "BUY" ? "buy" : "sell";
+        return `<tr class="ch-pos ${p.symbol === ch.symbol ? "cur" : ""}" data-ticket="${p.ticket}" data-sym="${p.symbol}" data-digits="${d}">
+          <td>${p.symbol}</td><td>${p.ticket}</td><td>${trTime(p.time)}</td><td>${dir}</td><td>${trNum(p.volume)}</td>
+          <td>${trNum(p.price_open, d)}</td><td>${trNum(p.sl || 0, d)}</td><td>${trNum(p.tp || 0, d)}</td>
+          <td class="pr">${trNum(p.price_current, d)}</td><td class="sw">${trNum(p.swap)}</td>
+          <td class="pf ${p.profit >= 0 ? "up" : "dn"}">${trNum(p.profit)}</td>
+          <td><button class="tr-x" title="Kapat" data-close="${p.ticket}" data-sym="${p.symbol}" data-vol="${p.volume}">✕</button></td></tr>`;
+      }).join("") : '<tr><td colspan="12" style="text-align:center;color:var(--muted);">Açık pozisyon yok.</td></tr>');
+      const a = (cachedDashboard && cachedDashboard.account) || {};
+      chStatus(a, items.reduce((x, p) => x + Number(p.profit || 0), 0));
+    }
+    /* "Balance / Equity / Margin / Free margin / Margin level", total profit at the end, like the MT5 toolbox */
+    function chStatus(a, profit) {
+      if (!a || a.balance === undefined) return;
+      const n = (v) => Number(v).toFixed(2), cur = a.currency || curCode();
+      const parts = [["Bakiye", n(a.balance)], ["Özsermaye", n(a.equity)]];
+      if (a.margin !== undefined) parts.push(["Marj", n(a.margin)]);
+      if (a.margin_free !== undefined) parts.push(["Serbest marj", n(a.margin_free)]);
+      if (a.margin_level) parts.push(["Marj seviyesi", n(a.margin_level) + "%"]);
+      $("trStatus").innerHTML = parts.map(([k, v]) => `${k}: <b>${v}</b>`).join("") + `<b class="${profit >= 0 ? "up" : "dn"}" style="float:right">${n(profit)} ${cur}</b>`;
+    }
+    window.chStatus = chStatus;
+
+    /* One-click trading: MT5 sends at once once enabled (with its risk notice); until then every order is confirmed */
+    const chOneClick = () => { try { return localStorage.getItem("mevo_oneclick") === "1"; } catch (e) { return false; } };
+    async function chToggleOneClick() {
+      if (chOneClick()) { localStorage.setItem("mevo_oneclick", "0"); showOk("Tek tık işlem kapatıldı: emirler onay ister."); return; }
+      const ok = await openConfirmModal({
+        title: "Tek tık işlem",
+        subtitle: "Açılırsa AL/SAT düğmeleri ve sağ tık menüsü emri onay sormadan, piyasa fiyatından hemen gönderir. Gerçek hesapta dikkatli kullanın.",
+        rows: [["Hesap", cachedDashboard && cachedDashboard.account ? `${cachedDashboard.account.login} · ${cachedDashboard.account.server}` : "-"]],
+        confirmText: "Etkinleştir", confirmClass: "amber",
+      });
+      if (ok) { localStorage.setItem("mevo_oneclick", "1"); showOk("Tek tık işlem açıldı."); }
+    }
+
+    async function chOrder(direction) {
+      const lot = Number($("ocLot").value);
+      const bad = validateOrder(direction, lot, 0, 0);
+      if (bad) { showErr(bad); return; }
+      if (!chOneClick()) {
+        const q = ch.q, px = q ? Number(direction === "BUY" ? q.ask : q.bid).toFixed(ch.digits) : "piyasa";
+        const ok = await openConfirmModal({
+          title: `${ch.symbol} ${direction} emri`,
+          subtitle: "Stop Loss girilmedi: bu işlemde zarar sınırsızdır. Emir piyasa fiyatından gönderilecek.",
+          rows: [["Sembol", ch.symbol], ["Yön", direction === "BUY" ? "BUY (AL)" : "SELL (SAT)"], ["Anlık fiyat", px], ["Lot", lot], ["Stop Loss", "Yok"], ["Take Profit", "Yok"]],
+          confirmText: `${direction} Emrini Gönder`, confirmClass: direction === "BUY" ? "buy" : "sell",
+        });
+        if (!ok) return;
+      }
+      await sendOrder(ch.symbol, direction, lot, 0, 0, "MevO Manuel");
+    }
+    const chNewOrder = (dir) => applyOpp(ch.symbol, dir || "BUY", Number($("ocLot").value) || 0.01, 0, 0);   // MT5 F9 "New Order"
+
+    /* Right-click menu at a price */
+    function chMenu(ev) {
+      ev.preventDefault();
+      if (!ch.s.candle) return;
+      const box = $("chBox").getBoundingClientRect();
+      const raw = ch.s.candle.coordinateToPrice(ev.clientY - box.top);
+      if (raw === null || raw === undefined) return;
+      const price = Number(Number(raw).toFixed(ch.digits)), q = ch.q, f = (n) => Number(n).toFixed(ch.digits);
+      const lot = $("ocLot").value, oc = chOneClick();
+      const rows = [];
+      rows.push('<button data-a="new">Yeni emir… (F9)</button>');
+      rows.push(`<button class="buy-i" data-a="buy">Al · ${lot} lot${q ? " @ " + f(q.ask) : ""}${oc ? "" : " (onaylı)"}</button>`);
+      rows.push(`<button class="sell-i" data-a="sell">Sat · ${lot} lot${q ? " @ " + f(q.bid) : ""}${oc ? "" : " (onaylı)"}</button>`);
+      rows.push(`<button data-a="oc">${oc ? "✓ " : ""}Tek tık işlem</button>`);
+      const mine = ((cachedDashboard && cachedDashboard.open_positions) || []).filter(p => p.symbol === ch.symbol);
+      if (mine.length) rows.push("<hr>");
+      mine.forEach(p => {
+        rows.push(`<button data-a="sl" data-t="${p.ticket}">#${p.ticket} ${p.direction === "BUY" ? "buy" : "sell"} · SL'yi ${f(price)} yap</button>`);
+        rows.push(`<button data-a="tp" data-t="${p.ticket}">#${p.ticket} ${p.direction === "BUY" ? "buy" : "sell"} · TP'yi ${f(price)} yap</button>`);
+      });
+      rows.push("<hr>");
+      rows.push(`<button data-a="grid">${chOn("grid", true) ? "✓ " : ""}Izgara</button>`);
+      rows.push(`<button data-a="vol">${chOn("vol", false) ? "✓ " : ""}Hacim</button>`);
+      rows.push(`<button data-a="askl">${chOn("ask", false) ? "✓ " : ""}Ask çizgisi</button>`);
+      rows.push("<hr>");
+      rows.push(`<button data-a="hl">Yatay çizgi ekle · ${f(price)}</button>`);
+      if (chHlGet().length) rows.push('<button data-a="hlclear">Çizgilerimi temizle</button>');
+      rows.push(`<button data-a="copy">Fiyatı kopyala · ${f(price)}</button>`);
+      rows.push('<button data-a="reset">Grafiği sıfırla</button>');
+      const m = $("chMenu");
+      m.innerHTML = rows.join(""); m.hidden = false;
+      m.style.left = Math.min(ev.clientX, innerWidth - 280) + "px";
+      m.style.top = Math.max(4, Math.min(ev.clientY, innerHeight - m.offsetHeight - 10)) + "px";
+      m.onclick = async (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        m.hidden = true;
+        const a = b.dataset.a, t = Number(b.dataset.t || 0);
+        const flip = (k, def) => { ch.inds[k] = !chOn(k, def); try { localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds)); } catch (x) {}
+          const cb = document.querySelector(`.chart-tog [data-ind="${k}"]`); if (cb) cb.checked = ch.inds[k]; if (ch.data) chApply(ch.data, true); };
+        if (a === "new") chNewOrder("BUY"); else if (a === "buy") chOrder("BUY"); else if (a === "sell") chOrder("SELL");
+        else if (a === "oc") chToggleOneClick();
+        else if (a === "sl" || a === "tp") chSetLevel(t, a, price);
+        else if (a === "grid") flip("grid", true); else if (a === "vol") flip("vol", false); else if (a === "askl") flip("ask", false);
+        else if (a === "hl") { const l = chHlGet(); l.push(price); localStorage.setItem(chHlKey(), JSON.stringify(l)); chHLines(); }
+        else if (a === "hlclear") { localStorage.removeItem(chHlKey()); chHLines(); }
+        else if (a === "copy") { try { await navigator.clipboard.writeText(String(price)); showOk("Fiyat kopyalandı: " + price); } catch (x) { showErr("Kopyalanamadı."); } }
+        else if (a === "reset") { ch.chart.timeScale().scrollToRealTime(); ch.chart.priceScale("right").applyOptions({ autoScale: true }); }
+      };
+    }
+
+    /* SL/TP of an open position moved to a price picked on the chart; direction is validated against the live price */
+    async function chSetLevel(ticket, kind, price) {
+      const p = ((cachedDashboard && cachedDashboard.open_positions) || []).find(x => x.ticket === ticket);
+      if (!p) { showErr("Pozisyon bulunamadı."); return; }
+      const ref = ch.q ? (p.direction === "BUY" ? ch.q.bid : ch.q.ask) : p.price_current;
+      const okSide = p.direction === "BUY" ? (kind === "sl" ? price < ref : price > ref) : (kind === "sl" ? price > ref : price < ref);
+      if (!okSide) { showErr(`${kind.toUpperCase()} ${p.direction} pozisyon için fiyatın ${(p.direction === "BUY") === (kind === "sl") ? "altında" : "üstünde"} olmalı.`); return; }
+      const sl = kind === "sl" ? price : (p.sl || 0), tp = kind === "tp" ? price : (p.tp || 0);
+      const ok = await openConfirmModal({
+        title: `#${ticket} ${p.symbol} ${kind.toUpperCase()} güncelle`,
+        subtitle: `Giriş: ${p.price_open} · Güncel: ${ref}`,
+        rows: [["Stop Loss", sl || "Yok"], ["Take Profit", tp || "Yok"]],
+        confirmText: "Güncelle", confirmClass: "primary",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/trade/modify/${ticket}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sl, tp }) });
+        showOk(`#${ticket} ${kind.toUpperCase()} güncellendi.`); loadDashboard(false);
+      } catch (e) { showErr(e.message); }
+    }
+
+    async function chLoad(keepRange) {
+      if (!ch.symbol) return;
+      try {
+        const d = await api(`/api/chart?symbol=${encodeURIComponent(ch.symbol)}&tf=${ch.tf}&bars=1000`);
+        if (d.symbol !== ch.symbol || d.tf !== ch.tf) return;   // user switched while loading
+        chApply(d, keepRange); ch.full = Date.now();
+      } catch (e) { $("chMsg").textContent = e.message; }
+    }
+
+    /* every second: only the last two candles + quote; a new bar or 10 s old indicators -> full reload */
+    async function chTick() {
+      if (!ch.on || ch.busy || document.hidden || !ch.s.candle) return;
+      ch.busy = true;
+      try {
+        const sym = ch.symbol, tf = ch.tf;
+        const t = await api(`/api/chart/tail?symbol=${encodeURIComponent(sym)}&tf=${tf}`);
+        if (sym !== ch.symbol || tf !== ch.tf) return;
+        const newest = t.candles[t.candles.length - 1][0];
+        if (newest > ch.last || Date.now() - ch.full > 10000) { await chLoad(true); return; }
+        t.candles.forEach(c => {
+          ch.s.candle.update({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] });
+          const row = ch.data.candles.findIndex(x => x[0] === c[0]); if (row >= 0) ch.data.candles[row] = c;
+        });
+        if (t.quote) chBid(t.quote);
+      } catch (e) { /* shown by the next full load */ }
+      finally { ch.busy = false; }
+    }
+
+    function chFillSymbols() {
+      const sel = $("chSymbol"), d = cachedDashboard;
+      if (!d) { $("chMsg").textContent = "Panel verisi bekleniyor... (MT5 bağlantısı kurulamadıysa üstteki uyarıya bakın)"; return; }
+      const syms = [...new Set([...(d.watchlist_symbols || d.selected_symbols || []), ...(d.open_positions || []).map(p => p.symbol)])];
+      if (sel.dataset.k === syms.join()) return;
+      sel.dataset.k = syms.join();
+      sel.innerHTML = syms.map(s => `<option>${s}</option>`).join("");
+      if (!syms.includes(ch.symbol)) ch.symbol = syms[0] || "";
+      sel.value = ch.symbol;
+    }
+
+    window.chFillSymbols = chFillSymbols;
+    window.onChartView = (show) => {
+      ch.on = show;
+      if (!show) return;
+      chFillSymbols();
+      if (chBuild() && ch.symbol) chLoad(!!ch.s.candle);
+    };
+    $("chTfs").innerHTML = CH_TFS.map(t => `<button type="button" class="seg-btn ${t === ch.tf ? "active" : ""}" data-tf="${t}">${t}</button>`).join("");
+    $("chTfs").onclick = (e) => {
+      const b = e.target.closest("[data-tf]"); if (!b) return;
+      ch.tf = b.dataset.tf; try { localStorage.setItem("mevo_chart_tf", ch.tf); } catch (x) {}
+      $("chTfs").querySelectorAll(".seg-btn").forEach(x => x.classList.toggle("active", x === b));
+      chLoad(false);
+    };
+    $("chSymbol").onchange = (e) => { ch.symbol = e.target.value; [ch.bid, ch.ask, ...ch.hl, ...ch.lines].forEach(l => { try { ch.s.candle.removePriceLine(l); } catch (x) {} }); ch.bid = ch.ask = null; ch.hl = []; ch.lines = []; ch.q = null; chLoad(false); };
+    $("ocBuy").onclick = () => chOrder("BUY");
+    $("ocSell").onclick = () => chOrder("SELL");
+    $("chNew").onclick = () => chNewOrder("BUY");
+    $("ocLot").onchange = () => { try { localStorage.setItem("mevo_chart_lot", $("ocLot").value); } catch (x) {} };
+    try { $("ocLot").value = localStorage.getItem("mevo_chart_lot") || $("tLot").value || 0.05; } catch (x) {}
+    $("chFull").onclick = () => { const w = $("chWrap"); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen(); };
+    $("trBody").onclick = (e) => {
+      const x = e.target.closest("[data-close]");
+      if (x) { closePos(Number(x.dataset.close), x.dataset.sym, Number(x.dataset.vol)); return; }
+      const tr = e.target.closest("tr[data-sym]");
+      if (tr && tr.dataset.sym !== ch.symbol) { $("chSymbol").value = tr.dataset.sym; $("chSymbol").onchange({ target: $("chSymbol") }); }
+    };
+    document.addEventListener("keydown", (e) => { if (e.key === "F9" && ch.on) { e.preventDefault(); chNewOrder("BUY"); } });
+    document.addEventListener("click", () => { $("chMenu").hidden = true; });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("chMenu").hidden = true; });
+    window.addEventListener("scroll", () => { $("chMenu").hidden = true; }, true);
+    document.querySelectorAll(".chart-tog [data-ind]").forEach(cb => {
+      const k = cb.dataset.ind; if (k in ch.inds) cb.checked = !!ch.inds[k];
+      cb.onchange = () => { ch.inds[k] = cb.checked; try { localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds)); } catch (x) {} if (ch.data) chApply(ch.data, true); };
+    });
+    setInterval(chTick, 1000);
+
+    /* Fast path: /api/live (account + positions, no history) patches the numbers already on screen. */
+    let liveBusy = false;
+    async function liveTick() {
+      if (liveBusy || document.hidden || !cachedDashboard) return;
+      liveBusy = true;
+      try {
+        const l = await api("/api/live");
+        const d = cachedDashboard, cur = l.account && d.account.currency;
+        const known = new Set((d.open_positions || []).map(p => p.ticket));
+        if (l.positions.length !== known.size || l.positions.some(p => !known.has(p.ticket))) {
+          loadDashboard(true);   // a position opened or closed: reload everything
+          return;
+        }
+        let floatNow = 0, floatThen = 0;
+        const comm = Object.fromEntries((d.open_positions || []).map(p => [p.ticket, Number(p.commission || 0)]));
+        const was = Object.fromEntries((d.open_positions || []).map(p => [p.ticket, Number(p.net_profit || 0)]));
+        l.positions.forEach(p => {
+          const net = Math.round((p.profit + p.swap + comm[p.ticket]) * 100) / 100;
+          floatNow += net; floatThen += was[p.ticket];
+          const el = document.querySelector(`.pos-item[data-ticket="${p.ticket}"]`);
+          const pnl = el && el.querySelector(".pos-pnl");
+          if (pnl && pnl.firstChild) { pnl.firstChild.textContent = `${fmt(net)} ${curCode()}`; pnl.className = `pos-pnl ${cls(net)}`; }
+          const row = document.querySelector(`.ch-pos[data-ticket="${p.ticket}"]`);
+          if (row) {
+            const dg = Number(row.dataset.digits || 2);
+            row.querySelector(".pr").textContent = Number(p.price_current).toFixed(dg);
+            row.querySelector(".sw").textContent = Number(p.swap).toFixed(2);
+            const pf = row.querySelector(".pf"); pf.textContent = Number(p.profit).toFixed(2); pf.className = `pf ${p.profit >= 0 ? "up" : "dn"}`;
+          }
+          const px = el && el.querySelector(".pos-prices b:nth-of-type(2)");
+          if (px) px.textContent = p.price_current;
+        });
+        const a = l.account;
+        if (window.chStatus && ch.on) chStatus({ ...a, currency: cur }, l.positions.reduce((x, p) => x + p.profit, 0));
+        $("topBalance").textContent = `${a.balance.toFixed(2)} ${cur}`;
+        $("topEquity").textContent = `${a.equity.toFixed(2)} ${cur}`;
+        $("topOpenPnl").textContent = `${fmt(a.profit)} ${cur}`;
+        $("topOpenPnl").className = cls(a.profit);
+        const today = d.today_pnl + (floatNow - floatThen);   // realized stays, floating part moves
+        $("topTodayPnl").textContent = `${fmt(today)} ${cur}`;
+        $("topTodayPnl").className = cls(today);
+      } catch (e) { /* the 10 s full refresh reports connection problems */ }
+      finally { liveBusy = false; }
+    }
+
     loadMe();
     loadDashboard(false);
+    setInterval(liveTick, 1000);
     setInterval(() => {
       if (!document.hidden && !$("confirmModal").classList.contains("open")) loadDashboard(true);
     }, 10000);
