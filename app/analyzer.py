@@ -98,14 +98,14 @@ def analyze_snapshot(snapshot: Dict[str, Any], window_days: int | None = None) -
             or any(float(d.get("tp", 0)) > 0 for d in pos_deals)
         )
 
-        magic = int(open_deal.get("magic") or close_deal.get("magic") or 0)
+        magic = int(open_deal.get("magic") or 0)   # who OPENED it; a MevO panel close carries MevO's magic and comment
         comment_txt = close_deal.get("comment") or open_deal.get("comment") or ""
         exit_tag = "TP" if tp_hit else ("SL" if sl_hit else "Manuel")
 
         closed_trades.append({
             "position_id": pid,
             # Who opened it: the opening deal's comment ("MevO Auto", "MevO Firsat"...), not "MevO Close" / "[sl ...]".
-            "source": trade_source(magic, open_deal.get("comment") or comment_txt),
+            "source": trade_source(magic, open_deal.get("comment") or ""),
             "magic": magic,
             "symbol": open_deal["symbol"],
             "direction": direction,

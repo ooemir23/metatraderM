@@ -174,3 +174,18 @@ def test_reset_creates_the_env_admin_when_that_name_is_missing(monkeypatch, tmp_
     with TestClient(main.app) as c:
         assert login(c, "admin", "11223344").status_code == 303
         assert c.get("/api/me").json()["role"] == "admin"
+
+
+def test_source_comes_from_the_opening_deal_not_from_a_mevo_close():
+    from app.analyzer import analyze_snapshot
+    base = {"order": 1, "volume": 0.1, "sl": 0.0, "tp": 0.0, "commission": 0.0, "swap": 0.0, "fee": 0.0, "symbol": "XAUUSD"}
+    def snap(open_magic, open_comment):
+        return {"broker_now_ts": 1_700_100_000, "open_positions": [], "orders": [], "deals": [
+            dict(base, ticket=1, position_id=5, time=1_700_000_000, type=0, entry=0, price=100.0, profit=0.0,
+                 magic=open_magic, comment=open_comment, reason=0),
+            dict(base, ticket=2, position_id=5, time=1_700_003_600, type=1, entry=1, price=101.0, profit=10.0,
+                 magic=202611, comment="MevO Close", reason=0)]}   # closed from the MevO panel
+    phone = analyze_snapshot(snap(0, ""), window_days=90)["recent_trades"][0]
+    assert phone["source"] == "Orijinal MT5"                        # opened in the MT5 phone app
+    auto = analyze_snapshot(snap(202611, "MevO Auto"), window_days=90)["recent_trades"][0]
+    assert auto["source"] == "MevO"
