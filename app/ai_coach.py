@@ -186,12 +186,15 @@ def scan_opportunities(
         "Spread'i yalnız o sembolün kendi tipik spread'ine (spread_vs_typical; ~1 normal, ≥2 genişlemiş) ve "
         "ATR'ye oranına (spread_atr_pct) göre değerlendir.\n"
         "- Göstergeler son KAPANMIŞ mumdan hesaplanır (MT5 değerleriyle aynı).\n"
+        "- YAZI KURALLARI: Kısa, sade, günlük Türkçe yaz; gösterge sayılarını art arda sıralama. "
+        "Her sembol için en fazla bir-iki kısa cümle; rakam yalnız karar için gerekliyse. "
+        "Kullanıcının geçmiş istatistiklerini (kazanma oranı, toplam zarar vb.) her sembolde tekrar etme.\n"
         "- Yanıtı SADECE geçerli JSON olarak ver:\n"
-        '{"market_brief": "Seçili semboller için 2-3 cümlelik genel bağımsız piyasa yorumu ve günün strateji fikri", '
+        '{"market_brief": "En fazla 2 kısa cümle: genel durum ve tek öneri (en çok 200 karakter)", '
         '"opportunities": [{"symbol": "XAUUSD", "action": "BUY|SELL|WAIT", "entry": 0.0, '
         '"sl": 0.0, "tp": 0.0, "confidence": 0, '
-        '"reason": "Seçili moda ve geçmişe göre karar gerekçesi", '
-        '"independent_view": "Kullanıcı geçmişinden bağımsız saf teknik piyasa görüşü ve fikir"}]}'
+        '"reason": "Kararın sebebi, en fazla 1-2 kısa cümle (en çok 160 karakter)", '
+        '"independent_view": "Geçmişten bağımsız teknik görüş, en fazla 1-2 kısa cümle (en çok 160 karakter)"}]}'
     )
     raw = _call_deepseek(
         [

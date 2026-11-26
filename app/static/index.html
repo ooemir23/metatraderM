@@ -1276,7 +1276,7 @@
             <div class="muted">Fiyat: <b>${o.entry}</b> · RSI(${o.entry_tf || 'M15'}/${o.trend_tf || 'H1'}): ${o.rsi_entry ?? '-'}/${o.rsi_trend ?? '-'}</div>
             ${o.action !== "WAIT" ? `<div class="muted" style="margin-top:3px;">SL: <b>${o.sl}</b> · TP: <b>${o.tp}</b></div>` : ""}
             <div style="font-size:0.83rem;margin:8px 0;">${o.reason}</div>
-            ${o.independent_view ? `<div class="ind-box"><b>Bağımsız Görüş:</b> ${o.independent_view}</div>` : ""}
+            ${o.independent_view ? `<details class="ind-box"><summary><b>Bağımsız görüş</b></summary><div style="margin-top:6px;">${o.independent_view}</div></details>` : ""}
           </div>
           ${o.action !== "WAIT" ? `<button class="${o.action === 'BUY' ? 'buy' : 'sell'}" style="width:100%;margin-top:10px;" onclick="applyOpp('${o.symbol}','${o.action}',${defaultLot},${o.sl},${o.tp})">Düzenle &amp; Uygula (${o.action})</button>` : ""}
         </div>
@@ -1490,14 +1490,10 @@
       } catch (e) { showErr(e.message); }
     };
 
+    const closing = new Set();
     window.closePos = async (ticket, symbol, vol) => {
-      const ok = await openConfirmModal({
-        title: "Pozisyonu Kapat",
-        subtitle: "Seçili pozisyon piyasa fiyatından tamamen kapatılacak.",
-        rows: [["Pozisyon", `#${ticket} ${symbol}`], ["Miktar", `${vol} lot`]],
-        confirmText: "Tamamen Kapat", confirmClass: "sell",
-      });
-      if (!ok) return;
+      if (closing.has(ticket)) return;   // no confirmation (asked for), but a double click must not send two closes
+      closing.add(ticket);
       try {
         const res = await api(`/api/trade/close/${ticket}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1505,6 +1501,7 @@
         });
         showOk(`Pozisyon kapatıldı (#${ticket}, P/L: ${fmt(res.profit)})`); loadDashboard(false);
       } catch (e) { showErr(e.message); }
+      finally { closing.delete(ticket); }
     };
 
     $("scanBtn").onclick = async () => {
