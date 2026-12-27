@@ -272,12 +272,27 @@
     .ch-title { font-weight: 700; } .ch-ohlc { color: #fff; font-variant-numeric: tabular-nums; }
     .ch-inds { color: #cfcfcf; font-variant-numeric: tabular-nums; margin-top: 2px; }
     .ch-inds div { line-height: 1.35; }
-    .oc { pointer-events: auto; display: inline-grid; grid-template-columns: 74px 58px 74px; margin-top: 8px; border: 1px solid #555; background: #1a1a1a; }
-    .oc-btn { border: 0; padding: 4px 2px; cursor: pointer; color: #fff; font-family: inherit; }
-    .oc-btn.sell { background: #d0021b; } .oc-btn.buy { background: #1f6fe0; }
-    .oc-btn b { font-weight: 400; font-variant-numeric: tabular-nums; }
-    .oc-btn .big { font-size: 15px; } .oc-btn .mid { font-size: 19px; font-weight: 700; } .oc-btn sup { font-size: 10px; }
-    .oc input { background: #000; color: #fff; border: 0; border-left: 1px solid #555; border-right: 1px solid #555; text-align: center; width: 100%; padding: 0; font-size: 13px; }
+    .oc {
+      pointer-events: auto; display: inline-grid; grid-template-columns: auto 62px auto;
+      align-items: stretch; margin-left: auto; border: 1px solid var(--border-strong);
+      border-radius: 10px; overflow: hidden; background: var(--surface-3);
+    }
+    .oc-btn {
+      border: 0; border-radius: 0; min-height: 36px; padding: 3px 11px; cursor: pointer;
+      color: #fff; font-family: inherit; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; line-height: 1.05;
+    }
+    .oc-btn.sell { background: #d0021b; } .oc-btn.sell:hover { background: #e31932; }
+    .oc-btn.buy { background: #1f6fe0; } .oc-btn.buy:hover { background: #2f7ff2; }
+    .oc-btn .oc-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; opacity: 0.88; }
+    .oc-btn b { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 13px; }
+    .oc-btn .big { font-size: 12px; } .oc-btn .mid { font-size: 14px; font-weight: 800; } .oc-btn sup { font-size: 9px; }
+    .oc input {
+      background: var(--surface); color: var(--text); border: 0; border-radius: 0;
+      border-left: 1px solid var(--border-strong); border-right: 1px solid var(--border-strong);
+      text-align: center; width: 100%; min-height: 36px; padding: 0 4px;
+      font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+    }
     /* Trade tab of the MT5 toolbox */
     .term-tab { display: inline-block; font-weight: 700; padding: 4px 12px; border-bottom: 2px solid var(--accent); margin-bottom: 6px; }
     .tr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -772,6 +787,11 @@
                 </details>
                 <button type="button" class="sm" id="chNew" title="Yeni emir (F9)">Yeni Emir</button>
                 <button type="button" class="sm" id="chFull" title="Tam ekran">⤢ Tam ekran</button>
+                <div class="oc" title="Tek tık işlem">
+                  <button type="button" id="ocSell" class="oc-btn sell"><span class="oc-lbl">SELL</span><b id="ocBid">-</b></button>
+                  <input id="ocLot" type="number" step="0.01" min="0.01" value="0.05" inputmode="decimal" title="Lot" aria-label="Lot" />
+                  <button type="button" id="ocBuy" class="oc-btn buy"><span class="oc-lbl">BUY</span><b id="ocAsk">-</b></button>
+                </div>
               </div>
               <div id="chMsg" class="chart-legend muted"></div>
               <div class="chart-stage">
@@ -780,11 +800,6 @@
                   <div id="chTitle" class="ch-title">-</div>
                   <div id="chOhlc" class="ch-ohlc">-</div>
                   <div id="chInds" class="ch-inds"></div>
-                  <div class="oc" title="Tek tık işlem">
-                    <button type="button" id="ocSell" class="oc-btn sell"><b id="ocBid">-</b></button>
-                    <input id="ocLot" type="number" step="0.01" min="0.01" value="0.05" inputmode="decimal" title="Lot" />
-                    <button type="button" id="ocBuy" class="oc-btn buy"><b id="ocAsk">-</b></button>
-                  </div>
                 </div>
               </div>
               <div id="chGrip" class="chart-grip" title="Yüksekliği ayarlamak için sürükleyin" aria-label="Grafik yüksekliği"><i></i></div>
