@@ -297,6 +297,13 @@ class MT5SwitchRequest(BaseModel):
 class AutopilotConfigRequest(BaseModel):
     enabled: bool
     risk_mode: str = "normal"
+    strategy_mode: str = "ai"
+    mrtalg_period: int = 80
+    mrtalg_ema_period: int = 10
+    mrtalg_sl_price: float = 20.0
+    mrtalg_tp_price: float = 0.0
+    mrtalg_close_on_reverse: bool = True
+    mrtalg_skip_us_uk_overlap: bool = True
     entry_tf: str = "H1"
     trend_tf: str = "H4"
     lot_size: float
@@ -435,11 +442,13 @@ def live(_: str = Depends(verify_auth)) -> Any:
 
 
 CHART_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"]
-CHART_PERIOD_KEYS = ("hma", "ema20", "ema50", "ema200", "rsi", "atr")
+CHART_PERIOD_KEYS = ("hma", "mrtalg", "ema20", "ema50", "ema200", "rsi", "atr")
+HMA_METHODS = ("LWMA", "SMA", "EMA", "SMMA")
+HMA_PRICES = ("TYPICAL", "CLOSE", "OPEN", "HIGH", "LOW", "MEDIAN", "WEIGHTED")
 
 
 def _parse_periods(raw: str) -> Dict[str, int]:
-    """"hma:21,ema20:20" -> {"hma": 21, "ema20": 20}; unknown keys and non-numbers are dropped, periods kept in 2..400."""
+    """"hma:13,mrtalg:80,ema20:20" -> {"hma": 13, "mrtalg": 80, "ema20": 20}; unknown keys and non-numbers are dropped, periods kept in 2..400."""
     out: Dict[str, int] = {}
     for part in raw.split(","):
         k, _, v = part.partition(":")
@@ -450,11 +459,28 @@ def _parse_periods(raw: str) -> Dict[str, int]:
 
 @app.get("/api/chart")
 def chart(symbol: str = Query(..., min_length=1, max_length=40), tf: str = Query("H1"),
-          bars: int = Query(500, ge=50, le=3000), periods: str = Query("", max_length=120),
+          bars: int = Query(500, ge=50, le=3000), periods: str = Query("", max_length=160),
+          hma_method: str = Query("LWMA"), hma_price: str = Query("TYPICAL"),
+          hma_shift: int = Query(0, ge=-100, le=100),
+          mrtalg_method: str = Query("LWMA"), mrtalg_price: str = Query("CLOSE"),
           _: str = Depends(verify_auth)) -> Any:
     if tf.upper() not in CHART_TFS:
         raise HTTPException(status_code=400, detail="Geçersiz zaman dilimi")
-    res = connector.fetch_chart(symbol, tf.upper(), bars, _parse_periods(periods))
+    method = hma_method.strip().upper()
+    if method not in HMA_METHODS:
+        raise HTTPException(status_code=400, detail="Geçersiz HMA yöntemi")
+    price = hma_price.strip().upper()
+    if price not in HMA_PRICES:
+        raise HTTPException(status_code=400, detail="Geçersiz HMA fiyat türü")
+    m_method = mrtalg_method.strip().upper()
+    if m_method not in HMA_METHODS:
+        raise HTTPException(status_code=400, detail="Geçersiz MRTALG yöntemi")
+    m_price = mrtalg_price.strip().upper()
+    if m_price not in HMA_PRICES:
+        raise HTTPException(status_code=400, detail="Geçersiz MRTALG fiyat türü")
+    hma_cfg = {"method": method, "price": price, "shift": hma_shift}
+    mrtalg_cfg = {"method": m_method, "price": m_price}
+    res = connector.fetch_chart(symbol, tf.upper(), bars, _parse_periods(periods), hma_cfg, mrtalg_cfg)
     if not res.get("ok"):
         raise HTTPException(status_code=503, detail=res.get("error", "Grafik verisi alınamadı"))
     return res
@@ -621,7 +647,10 @@ def scan_now(
     for tf in (entry_tf, trend_tf):
         if tf is not None and tf.upper() not in VALID_TIMEFRAMES:
             raise HTTPException(status_code=400, detail=f"Geçersiz mum: {tf}")
-    res = autopilot.run_once(execute_trades=False, entry_tf=entry_tf, trend_tf=trend_tf)
+    try:
+        res = autopilot.run_once(execute_trades=False, entry_tf=entry_tf, trend_tf=trend_tf)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Tarama hatası: {exc}")
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error", "Tarama başarısız"))
     return res
@@ -717,16 +746,25 @@ def update_autopilot(req: AutopilotConfigRequest, _: str = Depends(verify_auth))
     data = req.model_dump()
     if data.get("risk_mode") not in RISK_MODES:
         data["risk_mode"] = "normal"
+    if data.get("strategy_mode") not in ("ai", "mrtalg_ema"):
+        data["strategy_mode"] = "ai"
+    data["mrtalg_period"] = max(10, min(int(data.get("mrtalg_period") or 80), 200))
+    data["mrtalg_ema_period"] = max(2, min(int(data.get("mrtalg_ema_period") or 10), 100))
+    data["mrtalg_sl_price"] = max(0.0, min(float(data.get("mrtalg_sl_price") or 0.0), 5000.0))
+    data["mrtalg_tp_price"] = max(0.0, min(float(data.get("mrtalg_tp_price") or 0.0), 5000.0))
+    data["mrtalg_close_on_reverse"] = bool(data.get("mrtalg_close_on_reverse", True))
+    data["mrtalg_skip_us_uk_overlap"] = bool(data.get("mrtalg_skip_us_uk_overlap", True))
     if data.get("entry_tf") not in VALID_TIMEFRAMES:
         data["entry_tf"] = "H1"
     if data.get("trend_tf") not in VALID_TIMEFRAMES:
         data["trend_tf"] = "H4"
     cfg = db.save_autopilot_settings(data)
     mode_lbl = RISK_MODES[cfg["risk_mode"]]["label"]
+    strat_lbl = f"MRTALG({cfg['mrtalg_period']})×EMA({cfg['mrtalg_ema_period']})" if cfg["strategy_mode"] == "mrtalg_ema" else f"AI ({mode_lbl})"
     state_txt = "AÇILDI" if cfg["enabled"] else "DURDURULDU"
     db.add_log(
         "INFO",
-        f"Otopilot {state_txt} · Mod:{mode_lbl} · Mum:{cfg['entry_tf']}/{cfg['trend_tf']} · Semboller:{cfg['symbols']} · Lot:{cfg['lot_size']}",
+        f"Otopilot {state_txt} · Strateji:{strat_lbl} · Mum:{cfg['entry_tf']}/{cfg['trend_tf']} · Semboller:{cfg['symbols']} · Lot:{cfg['lot_size']}",
     )
     if cfg.get("enabled"):
         autopilot.request_immediate_scan()

@@ -1,4 +1,6 @@
 """RPyC connector to MetaTrader 5 for history, live market data, order execution, and SL/TP management."""
+from __future__ import annotations
+
 import json
 import os
 import threading
@@ -18,8 +20,16 @@ import MetaTrader5 as mt5
 
 _ENFORCE_LOGIN = False   # set by MT5Connector when an account was chosen in the panel
 
+def _init_mt5():
+    if mt5.initialize(timeout=10000):
+        return True
+    try:
+        return bool(mt5.initialize(path="C:\\\\Program Files\\\\MetaTrader 5\\\\terminal64.exe", timeout=10000))
+    except TypeError:
+        return False
+
 def _ensure_ready(login_id=0, password="", server=""):
-    if not mt5.initialize(timeout=10000):
+    if not _init_mt5():
         return None, f"MT5 initialize failed: {mt5.last_error()}"
     info = mt5.account_info()
     # Panel-selected account: if the terminal is on another account (e.g. after a restart), log back in.
@@ -229,13 +239,35 @@ def _median(vals):
     m = len(vals) // 2
     return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2.0
 
-def _candle(rates, tf, digits):
+def _candle(rates, tf, digits, mrt_period=80, ema_fast=10):
     # Closed-bar snapshot (MT5 EA rule: the forming bar never gives a signal).
     closes = [float(x["close"]) for x in rates]
     rsi = _rsi(closes, 14)
+    e_fast = _ema_series(closes, int(ema_fast))
+    mrt = _mrtalg_series(closes, int(mrt_period), "LWMA")
+    ema_now = e_fast[-1] if e_fast else None
+    ema_prev = e_fast[-2] if len(e_fast) >= 2 else None
+    mrt_now = mrt[-1] if mrt else None
+    mrt_prev = mrt[-2] if len(mrt) >= 2 else None
+    mrt_slope = "FLAT"
+    if mrt_now is not None and mrt_prev is not None:
+        if mrt_now > mrt_prev:
+            mrt_slope = "UP"
+        elif mrt_now < mrt_prev:
+            mrt_slope = "DOWN"
+    mrt_cross = "NONE"
+    mrt_side = "NONE"
+    if ema_now is not None and mrt_now is not None:
+        mrt_side = "ABOVE" if ema_now > mrt_now else ("BELOW" if ema_now < mrt_now else "EQUAL")
+        if ema_prev is not None and mrt_prev is not None:
+            if ema_prev <= mrt_prev and ema_now > mrt_now:
+                mrt_cross = "BULL"
+            elif ema_prev >= mrt_prev and ema_now < mrt_now:
+                mrt_cross = "BEAR"
     return {
         "tf": tf,
         "bar_time": int(rates[-1]["time"]),
+        "bar_hour": (int(rates[-1]["time"]) // 3600) % 24,
         "close": round(closes[-1], digits),
         "ema20": round(_ema(closes, 20), digits),
         "ema50": round(_ema(closes, 50), digits),
@@ -243,12 +275,23 @@ def _candle(rates, tf, digits):
         "atr14": round(_atr(rates, 14), digits),
         "high20": round(max(float(x["high"]) for x in rates[-20:]), digits),
         "low20": round(min(float(x["low"]) for x in rates[-20:]), digits),
+        "ema_fast": round(ema_now, digits) if ema_now is not None else None,
+        "ema_fast_prev": round(ema_prev, digits) if ema_prev is not None else None,
+        "ema_fast_period": int(ema_fast),
+        "mrtalg": round(mrt_now, digits) if mrt_now is not None else None,
+        "mrtalg_prev": round(mrt_prev, digits) if mrt_prev is not None else None,
+        "mrtalg_period": int(mrt_period),
+        "mrtalg_slope": mrt_slope,
+        "mrtalg_cross": mrt_cross,
+        "mrtalg_side": mrt_side,
     }
 
-def fetch_market_data(symbols, entry_tf="H1", trend_tf="H4", login_id=0, password="", server="", clock_offset=None):
+def fetch_market_data(symbols, entry_tf="H1", trend_tf="H4", login_id=0, password="", server="", clock_offset=None, mrt_period=80, ema_fast=10):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
+    mrt_p = max(10, min(int(mrt_period or 80), 200))
+    ema_p = max(2, min(int(ema_fast or 10), 100))
     tf_map = {
         "M1": mt5.TIMEFRAME_M1, "M5": mt5.TIMEFRAME_M5, "M15": mt5.TIMEFRAME_M15,
         "M30": mt5.TIMEFRAME_M30, "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4,
@@ -281,8 +324,8 @@ def fetch_market_data(symbols, entry_tf="H1", trend_tf="H4", login_id=0, passwor
             continue
         digits = int(sinfo.digits)
         point = float(sinfo.point)
-        entry_c = _candle(r_e, e_key, digits)
-        trend_c = _candle(r_t, t_key, digits)
+        entry_c = _candle(r_e, e_key, digits, mrt_p, ema_p)
+        trend_c = _candle(r_t, t_key, digits, mrt_p, ema_p)
         # Spread context: points are not comparable across symbols (BTCUSD 1000 pt = 10 USD is normal).
         # Typical = median spread of the last 100 closed entry bars (MT5 bar spread field, points).
         spread_pts = int(sinfo.spread)
@@ -330,21 +373,94 @@ def _ema_series(vals, period):
         out.append(e)
     return out
 
+def _sma_series(vals, period):
+    # MT4/MT5 iMA MODE_SMA: simple average of last `period` values. None until a full window exists.
+    out, acc = [None] * len(vals), 0.0
+    for i, v in enumerate(vals):
+        acc += float(v)
+        if i >= period:
+            acc -= float(vals[i - period])
+        if i >= period - 1:
+            out[i] = acc / period
+    return out
+
+def _smma_series(vals, period):
+    # MT4/MT5 iMA MODE_SMMA: seeded with SMA of first `period` values, then (prev*(n-1)+x)/n.
+    out = [None] * len(vals)
+    if len(vals) < period:
+        return out
+    prev = sum(float(v) for v in vals[:period]) / period
+    out[period - 1] = prev
+    for i in range(period, len(vals)):
+        prev = (prev * (period - 1) + float(vals[i])) / period
+        out[i] = prev
+    return out
+
 def _lwma_series(vals, period):
-    # MT5 iMA MODE_LWMA: weights period..1, newest bar heaviest. None until a full window exists.
+    # MT4/MT5 iMA MODE_LWMA: weights period..1, newest bar heaviest. None until a full window exists.
     out, den = [None] * len(vals), period * (period + 1) / 2.0
     for i in range(period - 1, len(vals)):
         out[i] = sum(float(vals[i - k]) * (period - k) for k in range(period)) / den
     return out
 
-def _hma_series(vals, period=21):
-    # Hull MA (not built into MT5; common custom-indicator definition): WMA(2*WMA(n/2) - WMA(n), sqrt(n)).
-    half, root = max(1, period // 2), max(1, int(round(period ** 0.5)))
-    a, b = _lwma_series(vals, half), _lwma_series(vals, period)
+def _ma_series(vals, period, method="LWMA"):
+    m = str(method or "LWMA").upper()
+    if m == "SMA":
+        return _sma_series(vals, period)
+    if m == "EMA":
+        return _ema_series(vals, period)
+    if m == "SMMA":
+        return _smma_series(vals, period)
+    return _lwma_series(vals, period)
+
+def _applied_price(rates, price="TYPICAL"):
+    # MT4/MT5 ENUM_APPLIED_PRICE definitions.
+    p = str(price or "TYPICAL").upper()
+    if p == "OPEN":
+        return [float(r["open"]) for r in rates]
+    if p == "HIGH":
+        return [float(r["high"]) for r in rates]
+    if p == "LOW":
+        return [float(r["low"]) for r in rates]
+    if p == "MEDIAN":
+        return [(float(r["high"]) + float(r["low"])) / 2.0 for r in rates]
+    if p == "TYPICAL":
+        return [(float(r["high"]) + float(r["low"]) + float(r["close"])) / 3.0 for r in rates]
+    if p == "WEIGHTED":
+        return [(float(r["high"]) + float(r["low"]) + 2.0 * float(r["close"])) / 4.0 for r in rates]
+    return [float(r["close"]) for r in rates]
+
+def _hma_series(vals, period=13, method="LWMA"):
+    # MT4 HMA (matches HMA2 / standard MQL4 Hull MA):
+    # medp = floor(period / 2), p = floor(sqrt(period)),
+    # diff = 2 * iMA(medp, method) - iMA(period, method),
+    # HMA = LWMA(diff, p).
+    half = max(1, int(math.floor(period / 2.0)))
+    root = max(1, int(math.floor(math.sqrt(period))))
+    a, b = _ma_series(vals, half, method), _ma_series(vals, period, method)
     start = period - 1                                   # first bar where both inner averages exist
+    if start >= len(vals):
+        return [None] * len(vals)
     raw = [2.0 * a[i] - b[i] for i in range(start, len(vals))]
     out = [None] * len(vals)
     for i, v in enumerate(_lwma_series(raw, root)):
+        if v is not None:
+            out[start + i] = v
+    return out
+
+def _mrtalg_series(vals, period=80, method="LWMA"):
+    # Exact MRTALG.mq4 (Slope Direction Line):
+    # p = int(sqrt(period)), vect = 2*iMA(period/2, method) - iMA(period, method),
+    # ExtMapBuffer = iMAOnArray(vect, p, method)  (both stages use `method`).
+    half = max(1, int(period) // 2)
+    root = max(1, int(math.floor(math.sqrt(period))))
+    a, b = _ma_series(vals, half, method), _ma_series(vals, period, method)
+    start = period - 1
+    if start >= len(vals):
+        return [None] * len(vals)
+    vect = [2.0 * a[i] - b[i] for i in range(start, len(vals))]
+    out = [None] * len(vals)
+    for i, v in enumerate(_ma_series(vect, root, method)):
         if v is not None:
             out[start + i] = v
     return out
@@ -391,9 +507,12 @@ def _chart_quote(symbol):
     tick = mt5.symbol_info_tick(symbol)
     return {"bid": float(tick.bid), "ask": float(tick.ask), "time": int(tick.time)} if tick else None
 
-CHART_PERIODS = {"hma": 21, "ema20": 20, "ema50": 50, "ema200": 200, "rsi": 14, "atr": 14}   # slot names; the period is user-set
+CHART_PERIODS = {"hma": 13, "mrtalg": 80, "ema20": 20, "ema50": 50, "ema200": 200, "rsi": 14, "atr": 14}   # slot names; the period is user-set
+HMA_METHODS = ("LWMA", "SMA", "EMA", "SMMA")
+HMA_PRICES = ("TYPICAL", "CLOSE", "OPEN", "HIGH", "LOW", "MEDIAN", "WEIGHTED")
+TF_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400, "W1": 604800, "MN1": 2592000}
 
-def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server="", periods=None):
+def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server="", periods=None, hma_cfg=None, mrtalg_cfg=None):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
@@ -401,6 +520,24 @@ def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server="", p
     for k, v in (periods or {}).items():
         if k in P:
             P[k] = max(2, min(int(v), 400))
+    hc = hma_cfg or {}
+    hma_method = str(hc.get("method", "LWMA")).upper()
+    if hma_method not in HMA_METHODS:
+        hma_method = "LWMA"
+    hma_price = str(hc.get("price", "TYPICAL")).upper()
+    if hma_price not in HMA_PRICES:
+        hma_price = "TYPICAL"
+    try:
+        hma_shift = max(-100, min(int(hc.get("shift", 0)), 100))
+    except Exception:
+        hma_shift = 0
+    mc = mrtalg_cfg or {}
+    mrt_method = str(mc.get("method", "LWMA")).upper()
+    if mrt_method not in HMA_METHODS:
+        mrt_method = "LWMA"
+    mrt_price = str(mc.get("price", "CLOSE")).upper()
+    if mrt_price not in HMA_PRICES:
+        mrt_price = "CLOSE"
     bars = max(50, min(int(bars), 3000))
     rates, err = _chart_rates(symbol, tf, bars + CHART_WARMUP)
     if err:
@@ -408,18 +545,44 @@ def fetch_chart(symbol, tf="H1", bars=500, login_id=0, password="", server="", p
     closes = [float(r["close"]) for r in rates]
     cut = max(0, len(rates) - bars)
     times = [int(r["time"]) for r in rates]
+    tf_key = str(tf).upper()
+    tf_sec = TF_SECONDS.get(tf_key, 3600)
     def line(vals):
         return [[times[i], vals[i]] for i in range(cut, len(rates)) if vals[i] is not None]
+    def shifted_line(vals, shift):
+        if shift == 0:
+            return line(vals)
+        n = len(rates)
+        out = []
+        for i in range(n):
+            v = vals[i]
+            if v is None:
+                continue
+            dst = i + shift
+            if dst < cut:
+                continue
+            if dst < n:
+                out.append([times[dst], v])
+            else:
+                out.append([times[-1] + (dst - (n - 1)) * tf_sec, v])
+        return out
+    hma_src = _applied_price(rates, hma_price)
+    hma_vals = _hma_series(hma_src, P["hma"], hma_method)
+    mrt_src = _applied_price(rates, mrt_price)
+    mrt_vals = _mrtalg_series(mrt_src, P["mrtalg"], mrt_method)
     sinfo = mt5.symbol_info(symbol)
     return json.dumps({
-        "ok": True, "symbol": symbol, "tf": str(tf).upper(),
+        "ok": True, "symbol": symbol, "tf": tf_key,
         "digits": int(sinfo.digits) if sinfo else 5,
         "candles": [[times[i], float(rates[i]["open"]), float(rates[i]["high"]), float(rates[i]["low"]),
                      float(rates[i]["close"]), int(rates[i]["tick_volume"])] for i in range(cut, len(rates))],
         "ema20": line(_ema_series(closes, P["ema20"])), "ema50": line(_ema_series(closes, P["ema50"])),
-        "ema200": line(_ema_series(closes, P["ema200"])), "hma": line(_hma_series(closes, P["hma"])),
+        "ema200": line(_ema_series(closes, P["ema200"])), "hma": shifted_line(hma_vals, hma_shift),
+        "mrtalg": line(mrt_vals),
         "rsi": line(_rsi_series(closes, P["rsi"])), "atr": line(_atr_series(rates, P["atr"])),
         "periods": P,
+        "hma_cfg": {"period": P["hma"], "method": hma_method, "price": hma_price, "shift": hma_shift},
+        "mrtalg_cfg": {"period": P["mrtalg"], "method": mrt_method, "price": mrt_price},
         "quote": _chart_quote(symbol),
     }, allow_nan=False)
 
@@ -525,7 +688,7 @@ def fetch_trade_features(trades, entry_tf="H1", login_id=0, password="", server=
 
 def switch_account(login_id, password, server):
     # Log the terminal into another MT5 account and verify it (mt5.login, then account_info).
-    if not mt5.initialize(timeout=10000):
+    if not _init_mt5():
         return json.dumps({"ok": False, "error": f"MT5 initialize failed: {mt5.last_error()}"})
     ok = mt5.login(login=int(login_id), password=str(password), server=str(server), timeout=20000)
     info = mt5.account_info()
@@ -825,15 +988,31 @@ class MT5Connector:
             self._history_cache = {"key": key, "at": time.time(), "snap": full}
         return full
 
-    def fetch_market_data(self, symbols: List[str], entry_tf: str = "H1", trend_tf: str = "H4") -> Dict[str, Any]:
+    def fetch_market_data(
+        self,
+        symbols: List[str],
+        entry_tf: str = "H1",
+        trend_tf: str = "H4",
+        mrt_period: int = 80,
+        ema_fast: int = 10,
+    ) -> Dict[str, Any]:
         return self._run_remote(
-            f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, {self.server!r}, {self.clock_offset!r})"
+            f"fetch_market_data({list(symbols)!r}, {entry_tf!r}, {trend_tf!r}, {self.login_id}, {self.password!r}, "
+            f"{self.server!r}, {self.clock_offset!r}, {int(mrt_period)}, {int(ema_fast)})"
         )
 
-    def fetch_chart(self, symbol: str, tf: str = "H1", bars: int = 500, periods: Dict[str, int] | None = None) -> Dict[str, Any]:
+    def fetch_chart(
+        self,
+        symbol: str,
+        tf: str = "H1",
+        bars: int = 500,
+        periods: Dict[str, int] | None = None,
+        hma_cfg: Dict[str, Any] | None = None,
+        mrtalg_cfg: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
         return self._run_remote(
             f"fetch_chart({str(symbol)!r}, {str(tf)!r}, {int(bars)}, {self.login_id}, {self.password!r}, {self.server!r}, "
-            f"{ {k: int(v) for k, v in (periods or {}).items()}!r})",
+            f"{ {k: int(v) for k, v in (periods or {}).items()}!r}, {dict(hma_cfg or {})!r}, {dict(mrtalg_cfg or {})!r})",
             channel="chart",
         )
 

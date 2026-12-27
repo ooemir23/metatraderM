@@ -8,36 +8,54 @@ import requests
 
 DEEPSEEK_API_URL = os.environ.get("DEEPSEEK_API_URL", "https://api.deepseek.com/chat/completions")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
+GEMINI_API_URL = os.environ.get(
+    "GEMINI_API_URL",
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+)
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
-def _get_api_key() -> str:
+def _get_llm_config() -> Dict[str, str]:
     for path in ("/config/mevo_key.json", "data/mevo_key.json"):
         if os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as fh:
-                    k = str(json.load(fh).get("api_key", "")).strip()
+                    raw = json.load(fh)
+                    k = str(raw.get("api_key", "")).strip()
                     if k:
-                        return k
+                        is_gemini = k.startswith("AIza") or str(raw.get("provider", "")).lower() == "gemini"
+                        url = str(raw.get("api_url", "")).strip() or (GEMINI_API_URL if is_gemini else DEEPSEEK_API_URL)
+                        model = str(raw.get("model", "")).strip() or (GEMINI_MODEL if is_gemini else DEEPSEEK_MODEL)
+                        return {"api_key": k, "api_url": url, "model": model}
             except Exception:
                 pass
-    return os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        return {"api_key": gemini_key, "api_url": GEMINI_API_URL, "model": GEMINI_MODEL}
+    deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    return {"api_key": deepseek_key, "api_url": DEEPSEEK_API_URL, "model": DEEPSEEK_MODEL}
+
+
+def _get_api_key() -> str:
+    return _get_llm_config()["api_key"]
 
 
 def _call_deepseek(messages: List[Dict[str, str]], temperature: float = 0.3) -> str:
-    api_key = _get_api_key()
+    cfg = _get_llm_config()
+    api_key = cfg["api_key"]
     if not api_key:
-        raise RuntimeError("DEEPSEEK_API_KEY tanımlı değil.")
+        raise RuntimeError("AI API anahtarı (GEMINI_API_KEY veya DEEPSEEK_API_KEY) tanımlı değil.")
     resp = requests.post(
-        DEEPSEEK_API_URL,
+        cfg["api_url"],
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         },
         json={
-            "model": DEEPSEEK_MODEL,
+            "model": cfg["model"],
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": 1500,
+            "max_tokens": 4096,
         },
         timeout=50,
     )
@@ -176,7 +194,7 @@ def scan_opportunities(
         "Sen MetaTrader 5 işlem asistanı MevO'sun. İKİ ayrı bakış açısıyla analiz yapacaksın:\n"
         "1) Seçili risk moduna ve kullanıcının geçmiş performansına göre BUY/SELL/WAIT kararı ve SL/TP seviyeleri.\n"
         "2) Kullanıcının geçmiş algoritmasından TAMAMEN BAĞIMSIZ olarak, saf canlı piyasa teknik verilerine "
-        "(EMA20, EMA50, RSI14, ATR14, High20/Low20, spread, volatilite) dayanan kendi piyasa araştırman ve fikrin.\n\n"
+        "(EMA20, EMA50, EMA10/ema_fast, MRTALG/mrtalg_slope/mrtalg_cross, RSI14, ATR14, High20/Low20, spread, volatilite) dayanan kendi piyasa araştırman ve fikrin.\n\n"
         f"{MODE_PROMPTS[mode_key]}\n\n"
         "Zorunlu kurallar:\n"
         "- BUY için mutlaka sl < ask < tp olmalı; SELL için mutlaka tp < bid < sl olmalı.\n"
@@ -257,5 +275,142 @@ def scan_opportunities(
             "reason": reason,
             "independent_view": ind_view,
             "risk_mode": mode_key,
+            "strategy": "ai",
         })
     return {"market_brief": market_brief, "opportunities": validated}
+
+
+def scan_mrtalg_ema_opportunities(
+    markets: List[Dict[str, Any]],
+    cfg: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Deterministic MRTALG (Slope Direction Line) x fast EMA crossover scanner using closed MT5 bars."""
+    if not markets:
+        return {"market_brief": "", "opportunities": []}
+
+    mrt_p = int(cfg.get("mrtalg_period") or 80)
+    ema_p = int(cfg.get("mrtalg_ema_period") or 10)
+    sl_cfg = float(cfg.get("mrtalg_sl_price") or 0.0)
+    tp_cfg = float(cfg.get("mrtalg_tp_price") or 0.0)
+    skip_overlap = bool(cfg.get("mrtalg_skip_us_uk_overlap", True))
+    close_on_rev = bool(cfg.get("mrtalg_close_on_reverse", True))
+
+    opps: List[Dict[str, Any]] = []
+    active_signals: List[str] = []
+
+    for m in markets:
+        sym = m["symbol"]
+        digits = int(m["digits"])
+        ec = m.get("entry_candle") or {}
+        tc = m.get("trend_candle") or {}
+        mrt_val = ec.get("mrtalg")
+        ema_val = ec.get("ema_fast")
+        cross = str(ec.get("mrtalg_cross") or "NONE")
+        slope = str(ec.get("mrtalg_slope") or "FLAT")
+        side = str(ec.get("mrtalg_side") or "NONE")
+        atr = float(ec.get("atr14") or 0.0)
+        bar_hour = int(ec.get("bar_hour") or 0)
+        bar_time = int(ec.get("bar_time") or 0)
+        slope_tr = "yukarı" if slope == "UP" else ("aşağı" if slope == "DOWN" else "yatay")
+
+        action = "WAIT"
+        conf = 0
+        sl = 0.0
+        tp = 0.0
+        entry = m["bid"]
+
+        if mrt_val is None or ema_val is None:
+            reason = f"MRTALG({mrt_p}) / EMA({ema_p}) için yeterli kapalı mum verisi yok."
+            ind_view = "Hesaplama için en az tam periyot geçmiş gerekir."
+        else:
+            if cross == "BULL":
+                action = "BUY"
+                entry = m["ask"]
+                conf = 90 if slope == "UP" else 82
+            elif cross == "BEAR":
+                action = "SELL"
+                entry = m["bid"]
+                conf = 90 if slope == "DOWN" else 82
+
+            if action in ("BUY", "SELL"):
+                if not m.get("market_open", True):
+                    action = "WAIT"
+                    conf = 0
+                    reason = f"MRTALG({mrt_p}) × EMA({ema_p}) {cross} kesişimi var ama piyasa kapalı."
+                elif skip_overlap and 15 <= bar_hour < 19:
+                    action = "WAIT"
+                    conf = 0
+                    reason = (
+                        f"MRTALG({mrt_p}) × EMA({ema_p}) kesişimi geldi ama 15:00–19:00 ABD/İngiltere "
+                        f"çakışma filtresi (saat {bar_hour:02d}:00) nedeniyle yeni giriş atlandı."
+                    )
+                else:
+                    use_fixed_sl = sl_cfg > 0 and sl_cfg < entry * 0.5
+                    sl_dist = sl_cfg if use_fixed_sl else (1.5 * atr if atr > 0 else 0.0)
+                    use_fixed_tp = tp_cfg > 0 and tp_cfg < entry * 0.5
+                    if action == "BUY":
+                        sl = round(entry - sl_dist, digits) if sl_dist > 0 else 0.0
+                        tp = round(entry + tp_cfg, digits) if use_fixed_tp else 0.0
+                        valid = (sl > 0 and sl < entry) and (tp == 0.0 or tp > entry)
+                    else:
+                        sl = round(entry + sl_dist, digits) if sl_dist > 0 else 0.0
+                        tp = round(entry - tp_cfg, digits) if use_fixed_tp else 0.0
+                        valid = (sl > 0 and sl > entry) and (tp == 0.0 or tp < entry)
+
+                    if not valid:
+                        action = "WAIT"
+                        conf = 0
+                        sl = 0.0
+                        tp = 0.0
+                        reason = "Kesişim oluştu ancak geçerli SL/TP mesafesi hesaplanamadı -> BEKLE."
+                    else:
+                        dir_tr = "yukarı" if action == "BUY" else "aşağı"
+                        sl_txt = f"Sabit SL ({sl_cfg:g})" if use_fixed_sl else "1.5×ATR SL"
+                        tp_txt = f"TP {tp}" if tp > 0 else ("ters kesişimde çıkış" if close_on_rev else "serbest TP")
+                        reason = (
+                            f"Kapanmış {m.get('entry_tf', 'H1')} mumda EMA({ema_p}) {ema_val}, "
+                            f"MRTALG({mrt_p}) {mrt_val} çizgisini {dir_tr} kesti ({sl_txt}, {tp_txt})."
+                        )
+                        active_signals.append(f"{sym} {action}")
+            else:
+                rel = "üstünde" if side == "ABOVE" else ("altında" if side == "BELOW" else "eşit")
+                reason = (
+                    f"EMA({ema_p}) {ema_val}, MRTALG({mrt_p}) {mrt_val} {rel} (eğim {slope_tr}) — "
+                    "yeni kapanmış mum kesişimi bekleniyor."
+                )
+
+            ind_view = (
+                f"MRTALG({mrt_p}): {mrt_val} ({slope_tr}) · EMA({ema_p}): {ema_val} · "
+                f"Trend({m.get('trend_tf', 'H4')}): {tc.get('mrtalg_side', '-')}"
+            )
+
+        opps.append({
+            "symbol": sym,
+            "market_open": m.get("market_open", True),
+            "action": action,
+            "entry": entry,
+            "bid": m["bid"],
+            "ask": m["ask"],
+            "sl": sl if action != "WAIT" else 0.0,
+            "tp": tp if action != "WAIT" else 0.0,
+            "confidence": conf,
+            "entry_tf": m.get("entry_tf", "H1"),
+            "trend_tf": m.get("trend_tf", "H4"),
+            "rsi_entry": ec.get("rsi14"),
+            "rsi_trend": tc.get("rsi14"),
+            "reason": reason,
+            "independent_view": ind_view,
+            "risk_mode": str(cfg.get("risk_mode", "normal")),
+            "strategy": "mrtalg_ema",
+            "bar_time": bar_time,
+            "mrtalg": mrt_val,
+            "ema_fast": ema_val,
+            "mrtalg_cross": cross,
+            "mrtalg_side": side,
+        })
+
+    if active_signals:
+        brief = f"MRTALG({mrt_p}) × EMA({ema_p}) taraması · Aktif kesişim: {', '.join(active_signals)}."
+    else:
+        brief = f"MRTALG({mrt_p}) × EMA({ema_p}) taraması · Son kapanmış mumda yeni kesişim yok."
+    return {"market_brief": brief, "opportunities": opps}

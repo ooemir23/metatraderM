@@ -1,4 +1,6 @@
 """Deterministic MT5 trade history analyzer: accurate position reconstruction, broker/TR clock, and mistake detection."""
+from __future__ import annotations
+
 import math
 from collections import defaultdict
 from datetime import datetime, timezone

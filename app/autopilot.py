@@ -1,10 +1,12 @@
 """Background Autopilot engine for MevO with strict risk guardrails and TR/Broker clock alignment."""
+from __future__ import annotations
+
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
-from app.ai_coach import scan_opportunities
+from app.ai_coach import scan_mrtalg_ema_opportunities, scan_opportunities
 from app.analyzer import analyze_snapshot
 from app.coach_db import CoachDB
 from app.history_match import current_features, history_allows, similar_stats
@@ -47,6 +49,7 @@ class MevOAutopilot:
         self._scan_lock = threading.Lock()
         self._closed_key: Any = None
         self._feat_cache: Dict[Any, Any] = {}   # (account, tf, position_id) -> features or None; shortcut: lives until restart
+        self._mrt_opened_bars: Dict[str, int] = {}   # "symbol:tf" -> last closed bar_time opened by MRTALG strategy
 
     def _note_closed_markets(self, mkt: Dict[str, Any]) -> None:
         """Log why a symbol counted as closed (quote age, trade mode, broker clock), once per change."""
@@ -137,7 +140,19 @@ class MevOAutopilot:
 
             entry_tf = str(entry_tf or cfg.get("entry_tf", "H1")).upper()
             trend_tf = str(trend_tf or cfg.get("trend_tf", "H4")).upper()
-            mkt = self.connector.fetch_market_data(symbols, entry_tf=entry_tf, trend_tf=trend_tf)
+            strategy_mode = str(cfg.get("strategy_mode", "ai"))
+            mrt_period = int(cfg.get("mrtalg_period") or 80)
+            ema_fast = int(cfg.get("mrtalg_ema_period") or 10)
+            if strategy_mode == "mrtalg_ema":
+                mkt = self.connector.fetch_market_data(
+                    symbols,
+                    entry_tf=entry_tf,
+                    trend_tf=trend_tf,
+                    mrt_period=mrt_period,
+                    ema_fast=ema_fast,
+                )
+            else:
+                mkt = self.connector.fetch_market_data(symbols, entry_tf=entry_tf, trend_tf=trend_tf)
             if not mkt.get("ok"):
                 return {"ok": False, "error": mkt.get("error", "Piyasa verisi alınamadı"), "opportunities": []}
             self._note_closed_markets(mkt)
@@ -154,7 +169,10 @@ class MevOAutopilot:
             lessons = self.db.list_lessons(acc_key)
 
             risk_mode = str(cfg.get("risk_mode", "normal"))
-            scan_res = scan_opportunities(mkt.get("markets", []), analysis, lessons, risk_mode=risk_mode)
+            if strategy_mode == "mrtalg_ema":
+                scan_res = scan_mrtalg_ema_opportunities(mkt.get("markets", []), cfg)
+            else:
+                scan_res = scan_opportunities(mkt.get("markets", []), analysis, lessons, risk_mode=risk_mode)
             opps = scan_res.get("opportunities", [])
             self._attach_history(opps, mkt, analysis, entry_tf, acc_key)
             self.last_opportunities = opps
@@ -174,44 +192,90 @@ class MevOAutopilot:
                 else:
                     open_pos = snap.get("open_positions", [])
                     mevo_open = [p for p in open_pos if int(p.get("magic", 0)) == MEVO_MAGIC]
+                    mkt_by_sym = {m["symbol"]: m for m in mkt.get("markets", [])}
+
+                    # Reverse-crossover auto-close for open MRTALG autopilot positions (runs even during 15:00-19:00)
+                    if strategy_mode == "mrtalg_ema" and cfg.get("mrtalg_close_on_reverse", True):
+                        remaining: List[Dict[str, Any]] = []
+                        for p in mevo_open:
+                            c_low = str(p.get("comment") or "").lower()
+                            m_sym = mkt_by_sym.get(p["symbol"])
+                            ec = (m_sym or {}).get("entry_candle") or {}
+                            side = ec.get("mrtalg_side")
+                            is_buy = str(p.get("direction", "")).upper() == "BUY" or int(p.get("type", 0)) == 0
+                            reversed_now = (
+                                "mrtalg" in c_low
+                                and m_sym
+                                and m_sym.get("market_open", True)
+                                and ((is_buy and side == "BELOW") or (not is_buy and side == "ABOVE"))
+                            )
+                            if reversed_now:
+                                cres = self.connector.close_position(int(p["ticket"]), volume=0.0)
+                                if cres.get("ok"):
+                                    msg = (
+                                        f"OTOPİLOT KAPATTI (MRTALG ters kesişim): #{p['ticket']} {p['symbol']} "
+                                        f"(P/L: {cres.get('profit', 0):.2f})"
+                                    )
+                                    self.db.add_log("TRADE", msg)
+                                    actions_taken.append(msg)
+                                    continue
+                                else:
+                                    msg = f"OTOPİLOT KAPATMA HATASI (#{p['ticket']} {p['symbol']}): {cres.get('error')}"
+                                    self.db.add_log("ERROR", msg)
+                                    actions_taken.append(msg)
+                            remaining.append(p)
+                        mevo_open = remaining
+
                     open_symbols = {p["symbol"] for p in mevo_open}
                     max_pos = int(cfg.get("max_open_positions", 3))
                     min_conf = int(cfg.get("min_confidence", 75))
                     lot = min(float(cfg.get("lot_size", 0.05)), float(cfg.get("max_lot", 0.20)))
 
-                    skipped: List[str] = []   # why a BUY/SELL opportunity did not open: shown in the log
+                    skipped = []   # why a BUY/SELL opportunity did not open: shown in the log
                     for opp in opps:
                         if opp["action"] not in ("BUY", "SELL"):
                             continue
                         if not opp.get("market_open", True):
                             skipped.append(f"{opp['symbol']}: piyasa kapalı")
                             continue
-                        by_history = history_allows(opp, cfg)
-                        if opp["confidence"] < min_conf and not by_history:
-                            h = opp.get("history") or {}
-                            extra = ""
-                            if cfg.get("history_auto"):
-                                extra = f"; geçmiş: {h.get('similar', 0)} benzer işlem, yeterli değil" if h else "; geçmiş verisi yok"
-                            skipped.append(f"{opp['symbol']}: güven %{opp['confidence']} < %{min_conf}{extra}")
-                            continue
+                        if strategy_mode == "mrtalg_ema":
+                            bar_key = f"{opp['symbol']}:{entry_tf}"
+                            if opp.get("bar_time") and self._mrt_opened_bars.get(bar_key) == opp["bar_time"]:
+                                skipped.append(f"{opp['symbol']}: bu kapanmış mumda zaten işlem açıldı")
+                                continue
+                            by_history = False
+                        else:
+                            by_history = history_allows(opp, cfg)
+                            if opp["confidence"] < min_conf and not by_history:
+                                h = opp.get("history") or {}
+                                extra = ""
+                                if cfg.get("history_auto"):
+                                    extra = f"; geçmiş: {h.get('similar', 0)} benzer işlem, yeterli değil" if h else "; geçmiş verisi yok"
+                                skipped.append(f"{opp['symbol']}: güven %{opp['confidence']} < %{min_conf}{extra}")
+                                continue
                         if opp["symbol"] in open_symbols:
                             skipped.append(f"{opp['symbol']}: bu sembolde zaten açık MevO pozisyonu var")
                             continue
                         if len(mevo_open) >= max_pos:
                             skipped.append(f"{opp['symbol']}: maksimum açık pozisyon sınırı ({max_pos}) dolu")
                             break
+                        order_comment = "MevO MRTALG" if strategy_mode == "mrtalg_ema" else "MevO Auto"
                         res = self.connector.place_order(
                             symbol=opp["symbol"],
                             direction=opp["action"],
                             volume=lot,
                             sl=opp["sl"],
                             tp=opp["tp"],
-                            comment="MevO Auto",
+                            comment=order_comment,
                             magic=MEVO_MAGIC,
                         )
                         if res.get("ok"):
+                            if strategy_mode == "mrtalg_ema" and opp.get("bar_time"):
+                                self._mrt_opened_bars[f"{opp['symbol']}:{entry_tf}"] = opp["bar_time"]
                             why = ""
-                            if by_history:
+                            if strategy_mode == "mrtalg_ema":
+                                why = f" · MRTALG({mrt_period})×EMA({ema_fast})"
+                            elif by_history:
                                 h = opp["history"]
                                 why = f" · geçmişe benzer: {h['similar']} işlemin {h['wins']}'i kârlı"
                             msg = (

@@ -230,7 +230,7 @@
     .chart-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 8px; }
     .chart-ind { position: relative; }
     .chart-ind summary { cursor: pointer; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-3); font-weight: 700; font-size: 0.84rem; list-style: none; }
-    .chart-ind[open] .chart-tog { position: absolute; z-index: 20; top: 38px; left: 0; width: 220px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+    .chart-ind[open] .chart-tog { position: absolute; z-index: 20; top: 38px; left: 0; width: 268px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
     .chart-tog { display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; color: var(--text-2); }
     .chart-tog label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
     .chart-legend { font-size: 0.84rem; min-height: 0; }
@@ -549,6 +549,8 @@
     .kpi-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .ind-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .ind-row .per { width: 62px; min-height: 26px; padding: 2px 6px; text-align: center; font-size: 0.82rem; }
+    .hma-opts { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 6px 8px; padding: 7px 8px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.78rem; color: var(--muted); }
+    .hma-opts select, .hma-opts input { min-height: 26px; padding: 2px 6px; font-size: 0.78rem; width: 100%; }
     .modal-details { max-height: 62vh; overflow: auto; }
 </style>
 </head>
@@ -672,7 +674,48 @@
                 <details class="chart-ind">
                   <summary>Göstergeler</summary>
                   <div class="chart-tog">
-                    <div class="ind-row"><label><input type="checkbox" data-ind="hma" checked> HMA</label><input class="per" type="number" min="2" max="400" step="1" data-per="hma" title="Periyot" aria-label="HMA periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="hma" checked> HMA (MT4)</label><input class="per" type="number" min="2" max="400" step="1" data-per="hma" title="HMA Periyodu" aria-label="HMA periyodu"></div>
+                    <div class="hma-opts" aria-label="HMA MT4 ayarları">
+                      <span>Yöntem</span>
+                      <select id="hmaMethod" title="HMA MA Yöntemi">
+                        <option value="LWMA">LWMA</option>
+                        <option value="SMA">SMA</option>
+                        <option value="EMA">EMA</option>
+                        <option value="SMMA">SMMA</option>
+                      </select>
+                      <span>Fiyat</span>
+                      <select id="hmaPrice" title="HMA Uygulanan Fiyat">
+                        <option value="TYPICAL">Typical (H+L+C)/3</option>
+                        <option value="CLOSE">Close</option>
+                        <option value="OPEN">Open</option>
+                        <option value="HIGH">High</option>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIAN">Median (H+L)/2</option>
+                        <option value="WEIGHTED">Weighted (H+L+2C)/4</option>
+                      </select>
+                      <span>Shift</span>
+                      <input id="hmaShift" type="number" min="-100" max="100" step="1" value="0" title="HMA Shift (bar kaydırma)" aria-label="HMA Shift">
+                    </div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="mrtalg" checked> MRTALG</label><input class="per" type="number" min="2" max="400" step="1" data-per="mrtalg" title="MRTALG Periyodu" aria-label="MRTALG periyodu"></div>
+                    <div class="hma-opts" aria-label="MRTALG ayarları">
+                      <span>Yöntem</span>
+                      <select id="mrtMethod" title="MRTALG MA Yöntemi">
+                        <option value="LWMA">LWMA</option>
+                        <option value="SMA">SMA</option>
+                        <option value="EMA">EMA</option>
+                        <option value="SMMA">SMMA</option>
+                      </select>
+                      <span>Fiyat</span>
+                      <select id="mrtPrice" title="MRTALG Uygulanan Fiyat">
+                        <option value="CLOSE">Close</option>
+                        <option value="TYPICAL">Typical (H+L+C)/3</option>
+                        <option value="OPEN">Open</option>
+                        <option value="HIGH">High</option>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIAN">Median (H+L)/2</option>
+                        <option value="WEIGHTED">Weighted (H+L+2C)/4</option>
+                      </select>
+                    </div>
                     <div class="ind-row"><label><input type="checkbox" data-ind="ema20" checked> EMA 1</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema20" title="Periyot" aria-label="EMA 1 periyodu"></div>
                     <div class="ind-row"><label><input type="checkbox" data-ind="ema50" checked> EMA 2</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema50" title="Periyot" aria-label="EMA 2 periyodu"></div>
                     <div class="ind-row"><label><input type="checkbox" data-ind="ema200"> EMA 3</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema200" title="Periyot" aria-label="EMA 3 periyodu"></div>
@@ -785,6 +828,32 @@
                 <input id="apEnabled" type="checkbox" />
                 <span>Otomatik alım-satım (otopilot) aktif</span>
               </label>
+              <div class="field">
+                <label for="apStrategyMode">Strateji motoru</label>
+                <select id="apStrategyMode">
+                  <option value="ai">AI + Risk Modu</option>
+                  <option value="mrtalg_ema">MRTALG + EMA Kesişimi (Deterministik)</option>
+                </select>
+              </div>
+              <div id="mrtApBox" style="display:none;padding:10px 12px;margin-bottom:12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+                <div class="muted" style="font-weight:700;margin-bottom:8px;">MRTALG × EMA kesişim ayarları (kapanmış mum)</div>
+                <div class="field-row">
+                  <div class="field"><label for="apMrtPeriod">MRTALG periyodu</label><input id="apMrtPeriod" type="number" min="10" max="200" step="1" value="80" /></div>
+                  <div class="field"><label for="apMrtEma">EMA periyodu</label><input id="apMrtEma" type="number" min="2" max="100" step="1" value="10" /></div>
+                </div>
+                <div class="field-row">
+                  <div class="field"><label for="apMrtSl">Sabit SL (fiyat, 0=ATR)</label><input id="apMrtSl" type="number" min="0" max="5000" step="0.5" value="20" /></div>
+                  <div class="field"><label for="apMrtTp">Sabit TP (0=Ters kesişim)</label><input id="apMrtTp" type="number" min="0" max="5000" step="0.5" value="0" /></div>
+                </div>
+                <label class="switch-row" for="apMrtRev">
+                  <input id="apMrtRev" type="checkbox" checked />
+                  <span>Ters kesişimde açık MRTALG pozisyonunu kapat</span>
+                </label>
+                <label class="switch-row" for="apMrtSkip" style="margin-bottom:0;">
+                  <input id="apMrtSkip" type="checkbox" checked />
+                  <span>15:00–19:00 arası yeni girişi atla (ABD/İngiltere)</span>
+                </label>
+              </div>
               <div class="field">
                 <label>Risk modu <span class="muted" style="font-weight:500;">— tek tıkla optimize ayar</span></label>
                 <div id="modeBar" class="mode-grid"></div>
@@ -1432,8 +1501,8 @@
               <strong style="font-size:1rem;">${o.symbol}</strong>
               <span class="badge b-${o.action}">${o.action} · %${o.confidence}</span>
             </div>
-            <div class="muted">Fiyat: <b>${o.entry}</b> · RSI(${o.entry_tf || 'M15'}/${o.trend_tf || 'H1'}): ${o.rsi_entry ?? '-'}/${o.rsi_trend ?? '-'}</div>
-            ${o.action !== "WAIT" ? `<div class="muted" style="margin-top:3px;">SL: <b>${o.sl}</b> · TP: <b>${o.tp}</b></div>` : ""}
+            <div class="muted">Fiyat: <b>${o.entry}</b> · RSI(${o.entry_tf || 'M15'}/${o.trend_tf || 'H1'}): ${o.rsi_entry ?? '-'}/${o.rsi_trend ?? '-'}${o.strategy === 'mrtalg_ema' && o.mrtalg != null ? ` · MRTALG: <b>${o.mrtalg}</b> · EMA: <b>${o.ema_fast}</b>` : ''}</div>
+            ${o.action !== "WAIT" ? `<div class="muted" style="margin-top:3px;">SL: <b>${o.sl}</b> · TP: <b>${o.tp ? o.tp : 'Ters kesişim'}</b></div>` : ""}
             ${histLine(o)}
             <div class="opp-two">
               <div class="opp-why"><div class="opp-lbl">Karar gerekçesi</div>${o.reason}</div>
@@ -1485,7 +1554,9 @@
         $("topTodayPnl").className = cls(d.today_pnl);
         const modeObj = (d.risk_modes || []).find(x => x.key === ap.risk_mode);
         $("topApState").textContent = ap.enabled ? "AKTİF" : "KAPALI";
-        $("topApMode").textContent = modeObj ? modeObj.label : ap.risk_mode;
+        $("topApMode").textContent = ap.strategy_mode === "mrtalg_ema"
+          ? `MRTALG(${ap.mrtalg_period || 80})×EMA(${ap.mrtalg_ema_period || 10})`
+          : (modeObj ? modeObj.label : ap.risk_mode);
         $("topApState").className = ap.enabled ? "pos" : "muted";
         $("apQuickStop").hidden = !ap.enabled;
         renderLossBar(d.today_pnl, ap, a.currency);
@@ -1509,6 +1580,14 @@
           $("apLot").value = ap.lot_size; $("apMaxLot").value = ap.max_lot;
           $("apMaxPos").value = ap.max_open_positions; $("apDailyLoss").value = ap.daily_loss_limit;
           $("apMinConf").value = ap.min_confidence; $("apInterval").value = ap.interval_minutes;
+          $("apStrategyMode").value = ap.strategy_mode || "ai";
+          $("apMrtPeriod").value = ap.mrtalg_period || 80;
+          $("apMrtEma").value = ap.mrtalg_ema_period || 10;
+          $("apMrtSl").value = ap.mrtalg_sl_price ?? 20;
+          $("apMrtTp").value = ap.mrtalg_tp_price ?? 0;
+          $("apMrtRev").checked = ap.mrtalg_close_on_reverse !== false;
+          $("apMrtSkip").checked = ap.mrtalg_skip_us_uk_overlap !== false;
+          syncMrtApBox();
         }
 
         /* Performance Tab */
@@ -1674,12 +1753,25 @@
       finally { $("scanBtn").disabled = false; $("scanBtn").textContent = "Fırsatları şimdi tara"; }
     };
 
+    function syncMrtApBox() {
+      const box = $("mrtApBox"), sel = $("apStrategyMode");
+      if (box && sel) box.style.display = sel.value === "mrtalg_ema" ? "block" : "none";
+    }
+    if ($("apStrategyMode")) $("apStrategyMode").onchange = syncMrtApBox;
+
     $("saveApBtn").onclick = async () => {
       try {
         const res = await api("/api/autopilot", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             enabled: $("apEnabled").checked, risk_mode: currentRiskMode,
+            strategy_mode: $("apStrategyMode").value,
+            mrtalg_period: Number($("apMrtPeriod").value || 80),
+            mrtalg_ema_period: Number($("apMrtEma").value || 10),
+            mrtalg_sl_price: Number($("apMrtSl").value || 0),
+            mrtalg_tp_price: Number($("apMrtTp").value || 0),
+            mrtalg_close_on_reverse: $("apMrtRev").checked,
+            mrtalg_skip_us_uk_overlap: $("apMrtSkip").checked,
             entry_tf: $("apEntryTf").value, trend_tf: $("apTrendTf").value,
             lot_size: Number($("apLot").value), max_lot: Number($("apMaxLot").value),
             max_open_positions: Number($("apMaxPos").value), daily_loss_limit: Number($("apDailyLoss").value),
@@ -1829,7 +1921,12 @@
         const res = await api("/api/autopilot", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            enabled: false, risk_mode: ap.risk_mode, entry_tf: ap.entry_tf, trend_tf: ap.trend_tf,
+            enabled: false, risk_mode: ap.risk_mode, strategy_mode: ap.strategy_mode || "ai",
+            mrtalg_period: ap.mrtalg_period || 80, mrtalg_ema_period: ap.mrtalg_ema_period || 10,
+            mrtalg_sl_price: ap.mrtalg_sl_price ?? 20, mrtalg_tp_price: ap.mrtalg_tp_price ?? 0,
+            mrtalg_close_on_reverse: ap.mrtalg_close_on_reverse !== false,
+            mrtalg_skip_us_uk_overlap: ap.mrtalg_skip_us_uk_overlap !== false,
+            entry_tf: ap.entry_tf, trend_tf: ap.trend_tf,
             lot_size: ap.lot_size, max_lot: ap.max_lot, max_open_positions: ap.max_open_positions,
             daily_loss_limit: ap.daily_loss_limit, min_confidence: ap.min_confidence, interval_minutes: ap.interval_minutes,
             history_auto: !!ap.history_auto, auto_scan: ap.auto_scan !== false,
@@ -2044,12 +2141,28 @@
     const CH_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"];
     /* shortcut: MT5 default scheme colours from memory, not read from a terminal; compare with a real MT5 chart and edit here. */
     const MT5C = { bg: "#000000", text: "#d0d0d0", grid: "#2b2b2b", up: "#00ff00", down: "#ff0000", bid: "#ff5050", ask: "#e8a000", hl: "#e0b341",
-      ind: { hma: "#ffd400", ema20: "#ff0000", ema50: "#1e90ff", ema200: "#ff00ff", rsi: "#1e90ff", atr: "#20b2aa" } };
-    const IND_BASE = { hma: "HMA", ema20: "EMA", ema50: "EMA", ema200: "EMA", rsi: "RSI", atr: "ATR" };
-    const PER_DEFAULT = { hma: 21, ema20: 20, ema50: 50, ema200: 200, rsi: 14, atr: 14 };
+      ind: { hma: "#00e676", hmaUp: "#00e676", hmaDown: "#ff3355", mrtalg: "#87cefa", mrtUp: "#87cefa", mrtDown: "#ff6347", ema20: "#ff0000", ema50: "#1e90ff", ema200: "#ff00ff", rsi: "#1e90ff", atr: "#20b2aa" } };
+    const IND_BASE = { hma: "HMA", mrtalg: "MRTALG", ema20: "EMA", ema50: "EMA", ema200: "EMA", rsi: "RSI", atr: "ATR" };
+    const PER_DEFAULT = { hma: 13, mrtalg: 80, ema20: 20, ema50: 50, ema200: 200, rsi: 14, atr: 14 };
+    const HMA_DEFAULT = { method: "LWMA", price: "TYPICAL", shift: 0 };
+    const MRT_DEFAULT = { method: "LWMA", price: "CLOSE" };
+    const HMA_PRICE_LABEL = { TYPICAL: "Typical", CLOSE: "Close", OPEN: "Open", HIGH: "High", LOW: "Low", MEDIAN: "Median", WEIGHTED: "Weighted" };
     let chPer = { ...PER_DEFAULT };
     try { Object.assign(chPer, JSON.parse(localStorage.getItem("mevo_chart_periods") || "{}")); } catch (e) {}
-    const indName = (k) => `${IND_BASE[k]} (${chPer[k]})`;
+    let chHma = { ...HMA_DEFAULT };
+    try { Object.assign(chHma, JSON.parse(localStorage.getItem("mevo_chart_hma") || "{}")); } catch (e) {}
+    let chMrt = { ...MRT_DEFAULT };
+    try { Object.assign(chMrt, JSON.parse(localStorage.getItem("mevo_chart_mrtalg") || "{}")); } catch (e) {}
+    const indName = (k) => {
+      if (k === "hma") {
+        const sh = Number(chHma.shift) ? `, Shift ${Number(chHma.shift) > 0 ? "+" : ""}${Number(chHma.shift)}` : "";
+        return `HMA (${chPer.hma}, ${chHma.method}, ${HMA_PRICE_LABEL[chHma.price] || chHma.price}${sh})`;
+      }
+      if (k === "mrtalg") {
+        return `MRTALG (${chPer.mrtalg}, ${chMrt.method}, ${HMA_PRICE_LABEL[chMrt.price] || chMrt.price})`;
+      }
+      return `${IND_BASE[k]} (${chPer[k]})`;
+    };
     const ch = { ask: null, bid: null, hl: [], q: null, chart: null, s: {}, lines: [], tf: "H1", symbol: "", on: false, last: 0, busy: false, full: 0, data: null, digits: 5, inds: {} };
     try { ch.inds = JSON.parse(localStorage.getItem("mevo_chart_inds") || "{}"); ch.tf = localStorage.getItem("mevo_chart_tf") || "H1"; } catch (e) {}
 
@@ -2071,6 +2184,17 @@
       return true;
     }
 
+    function chSlopeData(arr, upCol, downCol) {
+      let dir = 1;
+      return (arr || []).map((x, i) => {
+        if (i > 0) {
+          if (x[1] > arr[i - 1][1]) dir = 1;
+          else if (x[1] < arr[i - 1][1]) dir = -1;
+        }
+        return { time: x[0], value: x[1], color: dir >= 0 ? upCol : downCol };
+      });
+    }
+
     function chFmtTime(t) { return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " "); }
     function chLegend(param) {
       const c = ch.s.candle; if (!c || !ch.data) return;
@@ -2081,10 +2205,16 @@
       const f = (n) => Number(n).toFixed(ch.digits);
       $("chTitle").textContent = `${ch.symbol},${ch.tf}`;
       $("chOhlc").textContent = `${f(bar.open)} ${f(bar.high)} ${f(bar.low)} ${f(bar.close)}`;
-      $("chInds").innerHTML = ["hma", "ema20", "ema50", "ema200", "rsi", "atr"].filter(k => ch.s[k]).map(k => {
+      const slopeMeta = { hma: [ch.hmaPts, MT5C.ind.hmaDown], mrtalg: [ch.mrtPts, MT5C.ind.mrtDown] };
+      $("chInds").innerHTML = ["hma", "mrtalg", "ema20", "ema50", "ema200", "rsi", "atr"].filter(k => ch.s[k]).map(k => {
         const d = param && param.time ? param.seriesData.get(ch.s[k]) : null;
-        const val = d ? d.value : ((ch.data[k] || []).slice(-1)[0] || [])[1];
-        return val === undefined ? "" : `<div style="color:${MT5C.ind[k]}">${indName(k)} ${Number(val).toFixed(k === "rsi" ? 2 : ch.digits)}</div>`;
+        const sm = slopeMeta[k];
+        const lastPt = sm && sm[0] && sm[0].length ? sm[0][sm[0].length - 1] : null;
+        const val = d ? d.value : (lastPt ? lastPt.value : ((ch.data[k] || []).slice(-1)[0] || [])[1]);
+        if (val === undefined) return "";
+        const col = sm ? ((d && d.color) || (lastPt && lastPt.color) || MT5C.ind[k]) : MT5C.ind[k];
+        const arrow = sm ? (col === sm[1] ? " ▼" : " ▲") : "";
+        return `<div style="color:${col}">${indName(k)} ${Number(val).toFixed(k === "rsi" ? 2 : ch.digits)}${arrow}</div>`;
       }).join("");
     }
 
@@ -2106,12 +2236,22 @@
       ch.s.candle.setData(d.candles.map(c => ({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] })));
       ch.last = d.candles.length ? d.candles[d.candles.length - 1][0] : 0;
 
-      const wantLine = { hma: [MT5C.ind.hma, 2], ema20: [MT5C.ind.ema20, 1], ema50: [MT5C.ind.ema50, 1], ema200: [MT5C.ind.ema200, 2] };
+      const wantLine = { hma: [MT5C.ind.hma, 2], mrtalg: [MT5C.ind.mrtalg, 2], ema20: [MT5C.ind.ema20, 1], ema50: [MT5C.ind.ema50, 1], ema200: [MT5C.ind.ema200, 2] };
       Object.entries(wantLine).forEach(([k, [color, w]]) => {
         const on = chOn(k, k !== "ema200");
         if (on && !ch.s[k]) ch.s[k] = ch.chart.addSeries(L.LineSeries, { color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmt }, 0);
         if (!on && ch.s[k]) { ch.chart.removeSeries(ch.s[k]); delete ch.s[k]; }
-        if (ch.s[k]) ch.s[k].setData(d[k].map(x => ({ time: x[0], value: x[1] })));
+        if (ch.s[k]) {
+          if (k === "hma") {
+            ch.hmaPts = chSlopeData(d[k], MT5C.ind.hmaUp, MT5C.ind.hmaDown);
+            ch.s[k].setData(ch.hmaPts);
+          } else if (k === "mrtalg") {
+            ch.mrtPts = chSlopeData(d[k], MT5C.ind.mrtUp, MT5C.ind.mrtDown);
+            ch.s[k].setData(ch.mrtPts);
+          } else {
+            ch.s[k].setData(d[k].map(x => ({ time: x[0], value: x[1] })));
+          }
+        }
       });
       const sub = (k, on, make) => {
         if (on && !ch.s[k]) ch.s[k] = make();
@@ -2313,7 +2453,9 @@
     async function chLoad(keepRange) {
       if (!ch.symbol) return;
       try {
-        const d = await api(`/api/chart?symbol=${encodeURIComponent(ch.symbol)}&tf=${ch.tf}&bars=1000&periods=${Object.entries(chPer).map(([k, v]) => k + ":" + v).join(",")}`);
+        const qHma = `&hma_method=${encodeURIComponent(chHma.method)}&hma_price=${encodeURIComponent(chHma.price)}&hma_shift=${encodeURIComponent(chHma.shift)}`;
+        const qMrt = `&mrtalg_method=${encodeURIComponent(chMrt.method)}&mrtalg_price=${encodeURIComponent(chMrt.price)}`;
+        const d = await api(`/api/chart?symbol=${encodeURIComponent(ch.symbol)}&tf=${ch.tf}&bars=1000&periods=${Object.entries(chPer).map(([k, v]) => k + ":" + v).join(",")}${qHma}${qMrt}`);
         if (d.symbol !== ch.symbol || d.tf !== ch.tf) return;   // user switched while loading
         chApply(d, keepRange); ch.full = Date.now();
       } catch (e) { $("chMsg").textContent = e.message; }
@@ -2417,6 +2559,31 @@
         chLoad(true);   // the series are computed on the MT5 side with the new period
       };
     });
+    const saveHmaCfg = () => {
+      chHma.method = ($("hmaMethod").value || "LWMA").toUpperCase();
+      chHma.price = ($("hmaPrice").value || "TYPICAL").toUpperCase();
+      const rawShift = parseInt($("hmaShift").value, 10);
+      chHma.shift = Number.isFinite(rawShift) ? Math.max(-100, Math.min(100, rawShift)) : 0;
+      $("hmaShift").value = chHma.shift;
+      try { localStorage.setItem("mevo_chart_hma", JSON.stringify(chHma)); } catch (x) {}
+      chLoad(true);
+    };
+    $("hmaMethod").value = chHma.method;
+    $("hmaPrice").value = chHma.price;
+    $("hmaShift").value = chHma.shift;
+    $("hmaMethod").onchange = saveHmaCfg;
+    $("hmaPrice").onchange = saveHmaCfg;
+    $("hmaShift").onchange = saveHmaCfg;
+    const saveMrtCfg = () => {
+      chMrt.method = ($("mrtMethod").value || "LWMA").toUpperCase();
+      chMrt.price = ($("mrtPrice").value || "CLOSE").toUpperCase();
+      try { localStorage.setItem("mevo_chart_mrtalg", JSON.stringify(chMrt)); } catch (x) {}
+      chLoad(true);
+    };
+    $("mrtMethod").value = chMrt.method;
+    $("mrtPrice").value = chMrt.price;
+    $("mrtMethod").onchange = saveMrtCfg;
+    $("mrtPrice").onchange = saveMrtCfg;
     setInterval(chTick, 1000);
     setInterval(() => { if (!document.hidden) loadHours(); }, 30000);
     window.onChartView($("view-trade").classList.contains("active"));   // the first switchView ran before this existed

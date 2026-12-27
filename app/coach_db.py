@@ -1,4 +1,6 @@
 """Lightweight SQLite persistence for MevO memory, autopilot settings, and logs."""
+from __future__ import annotations
+
 import hashlib
 import hmac
 import json
@@ -98,6 +100,13 @@ VALID_TIMEFRAMES = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
 DEFAULT_AUTOPILOT: Dict[str, Any] = {
     "enabled": False,
     "risk_mode": "normal",
+    "strategy_mode": "ai",              # "ai" | "mrtalg_ema" (MRTALG + EMA kesişim stratejisi)
+    "mrtalg_period": 80,                # MRTALG periyodu (70 veya 80)
+    "mrtalg_ema_period": 10,            # Hızlı EMA periyodu
+    "mrtalg_sl_price": 20.0,            # Sabit SL mesafesi (fiyat birimi; 0 = 1.5x ATR)
+    "mrtalg_tp_price": 0.0,             # Sabit TP mesafesi (0 = TP yok, ters kesişimde kapat)
+    "mrtalg_close_on_reverse": True,    # Ters kesişimde açık MRTALG pozisyonunu kapat
+    "mrtalg_skip_us_uk_overlap": True,  # Broker saati 15:00-19:00 arası yeni girişi atla
     "symbols": "XAUUSD,EURUSD,GBPUSD,USDJPY",
     "watchlist_symbols": ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY"],
     "disabled_symbols": [],

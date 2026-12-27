@@ -263,18 +263,74 @@ def test_trade_features_use_only_bars_closed_before_the_open_time():
     assert json.loads(remote(m)['fetch_trade_features']([(8, 'X', rates[10]['time'])], 'M15'))['features'] == {}   # too little history
 
 
-def test_hma_series_matches_the_hull_definition():
+def test_hma_series_matches_mt4_hull_definition():
     closes = [r['close'] for r in bars(120, seed=9)]
     def wma(window):                                         # independent: explicit weights newest = n
         n = len(window)
         return sum(v * (i + 1) for i, v in enumerate(window)) / (n * (n + 1) / 2)
-    n, half, root = 21, 10, 5
-    raw = [2 * wma(closes[i - half + 1:i + 1]) - wma(closes[i - n + 1:i + 1]) for i in range(n - 1, len(closes))]
-    want = wma(raw[-root:])
-    ns = remote(types.SimpleNamespace())
-    got = ns['_hma_series'](closes, n)
-    assert got[-1] == pytest.approx(want, rel=1e-12)
-    assert got[:n - 1 + root - 1] == [None] * (n - 1 + root - 1) and got[n - 1 + root - 1] is not None
+    for n in (13, 21):                                       # MT4 uses floor(n/2) and floor(sqrt(n))
+        half, root = n // 2, int(math.floor(math.sqrt(n)))
+        raw = [2 * wma(closes[i - half + 1:i + 1]) - wma(closes[i - n + 1:i + 1]) for i in range(n - 1, len(closes))]
+        want = wma(raw[-root:])
+        ns = remote(types.SimpleNamespace())
+        got = ns['_hma_series'](closes, n, 'LWMA')
+        assert got[-1] == pytest.approx(want, rel=1e-12)
+        assert got[:n - 1 + root - 1] == [None] * (n - 1 + root - 1) and got[n - 1 + root - 1] is not None
+
+
+def test_hma_supports_mt4_methods_applied_prices_and_shift():
+    rates = [dict(r, tick_volume=5) for r in bars(900, seed=11)]
+    m = types.SimpleNamespace(
+        TIMEFRAME_H1=16385, initialize=lambda timeout=0: True, account_info=lambda: types.SimpleNamespace(login=1),
+        symbol_select=lambda *a: True, copy_rates_from_pos=lambda s, tf, pos, n: rates[-n:],
+        symbol_info=lambda s: types.SimpleNamespace(digits=2), symbol_info_tick=lambda s: None, last_error=lambda: (0, ''))
+    ns = remote(m)
+
+    # Default MT4 config: period 13, LWMA, TYPICAL = (H+L+C)/3, shift 0
+    out_typ = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'hma': 13}, {'method': 'LWMA', 'price': 'TYPICAL', 'shift': 0}))
+    assert out_typ['hma_cfg'] == {'period': 13, 'method': 'LWMA', 'price': 'TYPICAL', 'shift': 0}
+    typical = [(r['high'] + r['low'] + r['close']) / 3.0 for r in rates]
+    assert out_typ['hma'][-1][1] == pytest.approx(ns['_hma_series'](typical, 13, 'LWMA')[-1], rel=1e-12)
+
+    # Alternative methods (SMA, EMA, SMMA) and applied price (CLOSE)
+    closes = [r['close'] for r in rates]
+    for method in ('SMA', 'EMA', 'SMMA'):
+        out_m = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'hma': 13}, {'method': method, 'price': 'CLOSE', 'shift': 0}))
+        assert out_m['hma_cfg']['method'] == method and out_m['hma_cfg']['price'] == 'CLOSE'
+        assert out_m['hma'][-1][1] == pytest.approx(ns['_hma_series'](closes, 13, method)[-1], rel=1e-12)
+
+    # Positive shift projects +2 bars right (including 2 future H1 timestamps); negative shifts left
+    out_pos = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'hma': 13}, {'method': 'LWMA', 'price': 'TYPICAL', 'shift': 2}))
+    assert out_pos['hma'][-1][0] == rates[-1]['time'] + 2 * 3600
+    assert out_pos['hma'][-1][1] == pytest.approx(out_typ['hma'][-1][1], rel=1e-12)
+
+    out_neg = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'hma': 13}, {'method': 'LWMA', 'price': 'TYPICAL', 'shift': -2}))
+    assert out_neg['hma'][-1][0] == rates[-3]['time']
+    assert out_neg['hma'][-1][1] == pytest.approx(out_typ['hma'][-1][1], rel=1e-12)
+
+
+def test_mrtalg_matches_mq4_slope_direction_line():
+    rates = [dict(r, tick_volume=5) for r in bars(900, seed=17)]
+    m = types.SimpleNamespace(
+        TIMEFRAME_H1=16385, initialize=lambda timeout=0: True, account_info=lambda: types.SimpleNamespace(login=1),
+        symbol_select=lambda *a: True, copy_rates_from_pos=lambda s, tf, pos, n: rates[-n:],
+        symbol_info=lambda s: types.SimpleNamespace(digits=2), symbol_info_tick=lambda s: None, last_error=lambda: (0, ''))
+    ns = remote(m)
+    closes = [r['close'] for r in rates]
+
+    # Default MRTALG.mq4: period 80, method=3 (LWMA), price=0 (CLOSE)
+    out = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {}, None, None))
+    assert out['mrtalg_cfg'] == {'period': 80, 'method': 'LWMA', 'price': 'CLOSE'}
+    assert out['mrtalg'][-1][1] == pytest.approx(ns['_hma_series'](closes, 80, 'LWMA')[-1], rel=1e-12)
+
+    # With SMA, MRTALG.mq4 uses SMA in stage 2 (iMAOnArray(..., method)), whereas HMA uses LWMA in stage 2
+    out_sma = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'mrtalg': 80}, None, {'method': 'SMA', 'price': 'CLOSE'}))
+    half, root = 40, int(math.floor(math.sqrt(80)))
+    sma_h = ns['_sma_series'](closes, half)
+    sma_f = ns['_sma_series'](closes, 80)
+    vect = [2.0 * sma_h[i] - sma_f[i] for i in range(79, len(closes))]
+    want_sma = sum(vect[-root:]) / root
+    assert out_sma['mrtalg'][-1][1] == pytest.approx(want_sma, rel=1e-12)
 
 
 def test_chart_periods_are_user_set_and_clamped():
@@ -287,7 +343,7 @@ def test_chart_periods_are_user_set_and_clamped():
     ns = remote(m)
     out = json.loads(ns['fetch_chart']('X', 'H1', 300, 0, '', '', {'ema20': 30, 'rsi': 9, 'atr': 7, 'hma': 55, 'bogus': 5}))
     closes = [r['close'] for r in rates]
-    assert out['periods'] == {'hma': 55, 'ema20': 30, 'ema50': 50, 'ema200': 200, 'rsi': 9, 'atr': 7}
+    assert out['periods'] == {'hma': 55, 'mrtalg': 80, 'ema20': 30, 'ema50': 50, 'ema200': 200, 'rsi': 9, 'atr': 7}
     assert out['ema20'][-1][1] == pytest.approx(ref_ema(closes, 30), rel=1e-6)
     assert out['rsi'][-1][1] == pytest.approx(ref_rsi(closes, 9), rel=1e-9)
     assert out['atr'][-1][1] == pytest.approx(ref_atr(rates, 7), rel=1e-9)
