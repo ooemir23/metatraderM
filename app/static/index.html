@@ -521,8 +521,6 @@
       .kpi:nth-child(-n+2) { border-top: none; }
       .kpi:nth-child(even) { border-left: 1px solid var(--border); }
       .kpi.wide { flex-basis: 100%; border-left: none !important; }
-      .sym-picker { width: 100%; }
-      .watchbar .wl-label { flex-basis: 100%; }
       .bottomnav {
         display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
         background: var(--bg-elev); border-top: 1px solid var(--border);
@@ -575,17 +573,17 @@
     .kpi.ap-kpi .ap-mode { margin: 0; font-size: 0.7rem; }
     .kpi.ap-kpi .sm { padding: 1px 8px; min-height: 22px; font-size: 0.7rem; }
     /* watchlist as slim as the account strip */
-    .watchbar { padding: 3px 12px; margin-bottom: 6px; gap: 10px; }
-    .watchbar .wl-label { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
-    #selectedChips { gap: 5px; align-items: center; }
-    .chip { padding: 0 2px 0 9px; font-size: 0.74rem; }
-    .chip-label { padding: 2px 0; }
-    .chip-del { width: 18px; height: 18px; font-size: 0.9rem; }
-    .sym-picker { width: 180px; }
-    .watchbar .sym-picker input { padding: 3px 12px; font-size: 0.76rem; min-height: 26px; }
-    .mk { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; flex: none; }
+    .watchbar { padding: 3px 10px; margin-bottom: 6px; gap: 6px; border-radius: 10px; }
+    .watchbar .wl-label { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+    #selectedChips { gap: 4px; align-items: center; }
+    .chip { padding: 0 2px 0 8px; font-size: 0.72rem; }
+    .chip-label { padding: 1px 0; }
+    .chip-del { width: 16px; height: 16px; font-size: 0.85rem; }
+    .sym-picker { width: 146px; }
+    .watchbar .sym-picker input { padding: 2px 10px; font-size: 0.72rem; min-height: 24px; height: 24px; }
+    .mk { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; flex: none; }
     .mk.on { background: var(--green); } .mk.off { background: var(--red); }
-    .watchbar .hours-btn { min-height: 26px; padding: 2px 10px; font-size: 0.72rem; white-space: nowrap; }
+    .watchbar .hours-btn { min-height: 24px; height: 24px; padding: 1px 8px; font-size: 0.7rem; white-space: nowrap; }
     .tool-row { gap: 6px; }
     .tool-row .icon-btn { padding: 7px 4px; font-size: 0.74rem; gap: 5px; }
     .tool-row .icon-btn .i { width: 15px; height: 15px; }
