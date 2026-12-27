@@ -208,8 +208,8 @@
     .screen-btn[data-screen="mrtalg"].active span { color: var(--text-2); }
     body[data-screen="stoploss"] .chart-main { border-top: 2px solid var(--amber); }
     body[data-screen="mrtalg"] .chart-main { border-top: 2px solid #87cefa; }
-    .stack:fullscreen .screen-switch { margin-bottom: 8px; padding: 4px; }
-    .stack:fullscreen .screen-btn { padding: 6px 12px; flex-direction: row; align-items: center; gap: 10px; }
+    .stack:fullscreen .screen-switch, .stack.fs-on .screen-switch { margin-bottom: 8px; padding: 4px; }
+    .stack:fullscreen .screen-btn, .stack.fs-on .screen-btn { padding: 6px 12px; flex-direction: row; align-items: center; gap: 10px; }
     .kpis { display: flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
     .kpi { flex: 1 1 118px; min-width: 0; padding: 11px 16px; border-left: 1px solid var(--border); }
     .kpi:first-child { border-left: none; }
@@ -250,8 +250,9 @@
 
     /* Sayfalar */
     .chart-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .stack:fullscreen { background: var(--bg); padding: 10px; overflow: auto; }
-    .stack:fullscreen .chart-box { height: 58vh; max-height: none; }
+    .stack:fullscreen, .stack.fs-on { background: var(--bg); padding: 10px; overflow: auto; }
+    .stack.fs-on { position: fixed; inset: 0; z-index: 900; }
+    .stack:fullscreen .chart-box, .stack.fs-on .chart-box { height: 58vh; max-height: none; }
     .chart-grip { height: 12px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
     .chart-grip i { width: 46px; height: 4px; border-radius: 4px; background: var(--border-strong); }
     .chart-grip:hover i, .chart-grip.drag i { background: var(--accent); }
@@ -2557,24 +2558,46 @@
     $("chNew").onclick = () => chNewOrder("BUY");
     $("ocLot").onchange = () => { try { localStorage.setItem("mevo_chart_lot", $("ocLot").value); } catch (x) {} };
     try { $("ocLot").value = localStorage.getItem("mevo_chart_lot") || 0.05; } catch (x) {}
-    /* Fullscreen shows the chart AND the open/closed positions below it. The confirm dialog and toasts live outside the
-       fullscreen element, so they are moved into it while it is on (otherwise orders would wait on an invisible dialog). */
-    $("chFull").onclick = () => { const w = $("tradeStack"); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen(); };
-    const hKey = () => document.fullscreenElement ? "mevo_chart_h_fs" : "mevo_chart_h";
+    /* Fullscreen shows the chart AND the open/closed positions below it (plus the Stop Loss / MRTALG screen switcher).
+       Falls back to a fixed viewport overlay when Element.requestFullscreen is blocked (e.g. mobile Safari or embedded webviews). */
+    const isFs = () => !!(document.fullscreenElement && document.fullscreenElement.id === "tradeStack") || $("tradeStack").classList.contains("fs-on");
+    const hKey = () => isFs() ? "mevo_chart_h_fs" : "mevo_chart_h";
     function applyChartHeight() {
       let h = null; try { h = Number(localStorage.getItem(hKey())) || null; } catch (e) {}
       $("chBox").style.height = h ? `${h}px` : "";
     }
-    document.addEventListener("fullscreenchange", () => {
-      const inFs = !!(document.fullscreenElement && document.fullscreenElement.id === "tradeStack");
-      const host = inFs ? document.fullscreenElement : document.body;
+    function syncFullscreenUI(inFs) {
+      const w = $("tradeStack"), sw = $("screenSwitch"), slot = $("screenSwitchSlot");
+      const host = inFs ? w : document.body;
       ["confirmModal", "toastWrap"].forEach(id => host.appendChild($(id)));
-      const sw = $("screenSwitch"), slot = $("screenSwitchSlot");
       if (sw && slot) {
-        if (inFs) host.prepend(sw);
+        if (inFs) w.prepend(sw);
         else slot.appendChild(sw);
       }
+      $("chFull").textContent = inFs ? "✕ Tam ekrandan çık" : "⤢ Tam ekran";
       applyChartHeight();
+    }
+    $("chFull").onclick = () => {
+      const w = $("tradeStack");
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      if (w.classList.contains("fs-on")) { w.classList.remove("fs-on"); syncFullscreenUI(false); return; }
+      if (w.requestFullscreen) {
+        Promise.resolve(w.requestFullscreen()).catch(() => { w.classList.add("fs-on"); syncFullscreenUI(true); });
+        setTimeout(() => { if (!isFs()) { w.classList.add("fs-on"); syncFullscreenUI(true); } }, 150);
+      } else {
+        w.classList.add("fs-on"); syncFullscreenUI(true);
+      }
+    };
+    document.addEventListener("fullscreenchange", () => {
+      const nativeIn = !!(document.fullscreenElement && document.fullscreenElement.id === "tradeStack");
+      if (nativeIn) $("tradeStack").classList.remove("fs-on");
+      syncFullscreenUI(isFs());
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && $("tradeStack").classList.contains("fs-on")) {
+        $("tradeStack").classList.remove("fs-on");
+        syncFullscreenUI(false);
+      }
     });
     applyChartHeight();
     /* drag the bar under the chart to make it taller / shorter (remembered separately for normal and fullscreen) */
