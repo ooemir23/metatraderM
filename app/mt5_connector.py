@@ -497,8 +497,10 @@ def _chart_rates(symbol, tf, count):
     code = _chart_tf(tf)
     if code is None:
         return None, "Geçersiz zaman dilimi: " + str(tf)
-    mt5.symbol_select(symbol, True)
     rates = mt5.copy_rates_from_pos(symbol, code, 0, int(count))   # pos 0 = forming bar
+    if rates is None or len(rates) == 0:
+        mt5.symbol_select(symbol, True)
+        rates = mt5.copy_rates_from_pos(symbol, code, 0, int(count))
     if rates is None or len(rates) == 0:
         return None, "Mum verisi alınamadı (" + str(symbol) + "): " + str(mt5.last_error())
     return rates, None
@@ -716,12 +718,27 @@ def list_broker_symbols(query="", limit=80, login_id=0, password="", server=""):
     out.sort(key=lambda x: (0 if q and x["symbol"].lower().startswith(q) else 1, x["symbol"]))
     return json.dumps({"ok": True, "symbols": out[:int(limit)]}, allow_nan=False)
 
+def _filling_modes(sinfo):
+    # Pick the broker's supported filling mode first (MT5 bitmask: 1=FOK, 2=IOC) to avoid 10030 retries.
+    fm = int(getattr(sinfo, "filling_mode", 0) or 0)
+    out = []
+    if fm & 2:
+        out.append(mt5.ORDER_FILLING_IOC)
+    if fm & 1:
+        out.append(mt5.ORDER_FILLING_FOK)
+    for m in (mt5.ORDER_FILLING_IOC, mt5.ORDER_FILLING_FOK, mt5.ORDER_FILLING_RETURN):
+        if m not in out:
+            out.append(m)
+    return out
+
 def execute_order(symbol, direction, volume, sl=0.0, tp=0.0, comment="MevO", magic=202611, login_id=0, password="", server=""):
     info, err = _ensure_ready(login_id, password, server)
     if err:
         return json.dumps({"ok": False, "error": err})
-    mt5.symbol_select(symbol, True)
     sinfo = mt5.symbol_info(symbol)
+    if not sinfo or not getattr(sinfo, "visible", True):
+        mt5.symbol_select(symbol, True)
+        sinfo = mt5.symbol_info(symbol)
     tick = mt5.symbol_info_tick(symbol)
     if not sinfo or not tick:
         return json.dumps({"ok": False, "error": f"Sembol bulunamadı veya fiyat yok: {symbol}"})
@@ -746,7 +763,7 @@ def execute_order(symbol, direction, volume, sl=0.0, tp=0.0, comment="MevO", mag
             return json.dumps({"ok": False, "error": f"SELL için TP ({tp_val}) güncel fiyattan ({price}) küçük olmalı"})
 
     last_err = ""
-    for filling in (mt5.ORDER_FILLING_IOC, mt5.ORDER_FILLING_FOK, mt5.ORDER_FILLING_RETURN):
+    for filling in _filling_modes(sinfo):
         req = {
             "action": mt5.TRADE_ACTION_DEAL,
             "symbol": symbol,
@@ -860,7 +877,7 @@ def close_position_by_ticket(ticket, volume=0.0, login_id=0, password="", server
         return json.dumps({"ok": False, "error": "Fiyat alınamadı"})
     price = float(tick.bid if is_buy else tick.ask)
     last_err = ""
-    for filling in (mt5.ORDER_FILLING_IOC, mt5.ORDER_FILLING_FOK, mt5.ORDER_FILLING_RETURN):
+    for filling in (_filling_modes(sinfo) if sinfo else (mt5.ORDER_FILLING_IOC, mt5.ORDER_FILLING_FOK, mt5.ORDER_FILLING_RETURN)):
         req = {
             "action": mt5.TRADE_ACTION_DEAL,
             "position": int(p.ticket),
@@ -1054,19 +1071,19 @@ class MT5Connector:
         return self._run_remote(
             f"execute_order({symbol!r}, {direction!r}, {float(volume)}, {float(sl)}, {float(tp)}, "
             f"{comment!r}, {int(magic)}, {self.login_id}, {self.password!r}, {self.server!r})",
-            channel="fast",
+            channel="trade",
         )
 
     def modify_position(self, ticket: int, sl: float = 0.0, tp: float = 0.0) -> Dict[str, Any]:
         return self._run_remote(
             f"modify_position_sltp({int(ticket)}, {float(sl)}, {float(tp)}, {self.login_id}, {self.password!r}, {self.server!r})",
-            channel="fast",
+            channel="trade",
         )
 
     def close_position(self, ticket: int, volume: float = 0.0) -> Dict[str, Any]:
         return self._run_remote(
             f"close_position_by_ticket({int(ticket)}, {float(volume)}, {self.login_id}, {self.password!r}, {self.server!r})",
-            channel="fast",
+            channel="trade",
         )
 
     def fetch_live(self) -> Dict[str, Any]:
