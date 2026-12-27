@@ -256,15 +256,17 @@
     .chart-grip { height: 12px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
     .chart-grip i { width: 46px; height: 4px; border-radius: 4px; background: var(--border-strong); }
     .chart-grip:hover i, .chart-grip.drag i { background: var(--accent); }
-    .chart-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 8px; }
+    .chart-bar { display: flex; flex-wrap: wrap; gap: 7px 9px; align-items: center; margin-bottom: 8px; }
+    #chSymbol { min-height: 28px; height: 28px; padding: 2px 8px; font-size: 0.76rem; font-weight: 700; border-radius: 8px; width: auto; }
+    #chTfs { padding: 2px; gap: 2px; border-radius: 8px; }
+    #chTfs .seg-btn { min-height: 24px; padding: 3px 7px; font-size: 0.72rem; border-radius: 6px; }
     .chart-ind { position: relative; }
-    .chart-ind summary { cursor: pointer; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-3); font-weight: 700; font-size: 0.84rem; list-style: none; }
-    .chart-ind[open] .chart-tog { position: absolute; z-index: 20; top: 38px; left: 0; width: 268px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+    .chart-ind summary { cursor: pointer; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-3); font-weight: 700; font-size: 0.78rem; list-style: none; min-height: 28px; display: inline-flex; align-items: center; }
+    .chart-ind[open] .chart-tog { position: absolute; z-index: 20; top: 34px; left: 0; width: 268px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
     .chart-tog { display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; color: var(--text-2); }
     .chart-tog label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
     .chart-legend { font-size: 0.84rem; min-height: 0; }
     .chart-legend:not(:empty) { margin-bottom: 6px; }
-    #chTfs .seg-btn { padding: 6px 10px; font-size: 0.8rem; }
     /* MT5 look: black chart, info block + one-click panel top-left */
     .chart-stage { position: relative; background: #000; border: 1px solid #3a3a3a; }
     .chart-box { width: 100%; height: min(60vh, 640px); min-height: 260px; }
