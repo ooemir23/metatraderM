@@ -127,7 +127,13 @@ class MevOAutopilot:
                     self.db.add_log("ERROR", f"Otopilot tarama hatası: {exc}")
             self._wake.wait(timeout=5)
 
-    def run_once(self, execute_trades: bool = False, entry_tf: str | None = None, trend_tf: str | None = None) -> Dict[str, Any]:
+    def run_once(
+        self,
+        execute_trades: bool = False,
+        entry_tf: str | None = None,
+        trend_tf: str | None = None,
+        strategy_mode: str | None = None,
+    ) -> Dict[str, Any]:
         with self._scan_lock:
             cfg = self.db.get_autopilot_settings()
             symbols = [s.strip() for s in str(cfg.get("symbols", "")).split(",") if s.strip()]
@@ -140,7 +146,7 @@ class MevOAutopilot:
 
             entry_tf = str(entry_tf or cfg.get("entry_tf", "H1")).upper()
             trend_tf = str(trend_tf or cfg.get("trend_tf", "H4")).upper()
-            strategy_mode = str(cfg.get("strategy_mode", "ai"))
+            strategy_mode = str(strategy_mode or cfg.get("strategy_mode", "ai"))
             mrt_period = int(cfg.get("mrtalg_period") or 80)
             ema_fast = int(cfg.get("mrtalg_ema_period") or 10)
             if strategy_mode == "mrtalg_ema":

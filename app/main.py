@@ -641,14 +641,23 @@ def chat(req: ChatRequest, _: str = Depends(verify_auth)) -> Dict[str, Any]:
 def scan_now(
     entry_tf: Optional[str] = Query(None),
     trend_tf: Optional[str] = Query(None),
+    strategy: Optional[str] = Query(None),
     _: str = Depends(verify_auth),
 ) -> Dict[str, Any]:
-    """Manual scan; entry_tf / trend_tf override the autopilot timeframes for this scan only."""
+    """Manual scan; entry_tf / trend_tf / strategy override the autopilot settings for this scan only."""
     for tf in (entry_tf, trend_tf):
         if tf is not None and tf.upper() not in VALID_TIMEFRAMES:
             raise HTTPException(status_code=400, detail=f"Geçersiz mum: {tf}")
+    strat = None
+    if strategy is not None:
+        if strategy not in ("ai", "mrtalg_ema"):
+            raise HTTPException(status_code=400, detail=f"Geçersiz strateji: {strategy}")
+        strat = strategy
     try:
-        res = autopilot.run_once(execute_trades=False, entry_tf=entry_tf, trend_tf=trend_tf)
+        if strat is not None:
+            res = autopilot.run_once(execute_trades=False, entry_tf=entry_tf, trend_tf=trend_tf, strategy_mode=strat)
+        else:
+            res = autopilot.run_once(execute_trades=False, entry_tf=entry_tf, trend_tf=trend_tf)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Tarama hatası: {exc}")
     if not res.get("ok"):

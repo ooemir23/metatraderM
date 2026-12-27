@@ -182,6 +182,32 @@
     @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 192, 138, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(34, 192, 138, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 192, 138, 0); } }
 
     /* Hesap özeti */
+    .screen-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
+      padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .screen-btn {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+      padding: 9px 14px; border-radius: 10px; border: 1px solid transparent;
+      background: transparent; color: var(--text-2); cursor: pointer; text-align: left;
+      transition: background 0.15s, border-color 0.15s, color 0.15s; min-height: 0;
+    }
+    .screen-btn:hover { background: var(--surface-2); color: var(--text); }
+    .screen-btn strong { font-size: 0.9rem; font-weight: 800; letter-spacing: -0.01em; display: flex; align-items: center; gap: 7px; }
+    .screen-btn span { font-size: 0.72rem; color: var(--muted); font-weight: 500; }
+    .screen-btn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); flex: none; }
+    .screen-btn[data-screen="stoploss"].active {
+      background: var(--amber-soft); border-color: rgba(245, 165, 36, 0.5); color: var(--amber);
+    }
+    .screen-btn[data-screen="stoploss"].active .dot { background: var(--amber); box-shadow: 0 0 8px rgba(245, 165, 36, 0.65); }
+    .screen-btn[data-screen="stoploss"].active span { color: var(--text-2); }
+    .screen-btn[data-screen="mrtalg"].active {
+      background: var(--accent-soft); border-color: rgba(79, 139, 255, 0.5); color: #87cefa;
+    }
+    .screen-btn[data-screen="mrtalg"].active .dot { background: #87cefa; box-shadow: 0 0 8px rgba(135, 206, 250, 0.65); }
+    .screen-btn[data-screen="mrtalg"].active span { color: var(--text-2); }
+    body[data-screen="stoploss"] .chart-main { border-top: 2px solid var(--amber); }
+    body[data-screen="mrtalg"] .chart-main { border-top: 2px solid #87cefa; }
     .kpis { display: flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
     .kpi { flex: 1 1 118px; min-width: 0; padding: 11px 16px; border-left: 1px solid var(--border); }
     .kpi:first-child { border-left: none; }
@@ -624,6 +650,18 @@
         </div>
       </div>
 
+      <!-- İki ayrı çalışma ekranı seçici: Stop Loss Screen (eski) | MRTALG Screen (yeni) -->
+      <div class="screen-switch" role="tablist" aria-label="Çalışma ekranı seçimi">
+        <button type="button" class="screen-btn" data-screen="stoploss" role="tab" aria-selected="false" onclick="switchScreen('stoploss')">
+          <strong><i class="dot" aria-hidden="true"></i>Stop Loss Screen</strong>
+          <span>EMA 20 / 50 · RSI · ATR · AI Risk Modu</span>
+        </button>
+        <button type="button" class="screen-btn active" data-screen="mrtalg" role="tab" aria-selected="true" onclick="switchScreen('mrtalg')">
+          <strong><i class="dot" aria-hidden="true"></i>MRTALG Screen</strong>
+          <span>MRTALG (80) · EMA (10) · HMA (MT4)</span>
+        </button>
+      </div>
+
       <header class="page-head">
         <div>
           <h1 class="page-title" id="pageTitle">İşlem &amp; Pozisyonlar</h1>
@@ -720,10 +758,8 @@
                     <div class="ind-row"><label><input type="checkbox" data-ind="ema50" checked> EMA 2</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema50" title="Periyot" aria-label="EMA 2 periyodu"></div>
                     <div class="ind-row"><label><input type="checkbox" data-ind="ema200"> EMA 3</label><input class="per" type="number" min="2" max="400" step="1" data-per="ema200" title="Periyot" aria-label="EMA 3 periyodu"></div>
                     <div class="ind-row"><label><input type="checkbox" data-ind="rsi" checked> RSI</label><input class="per" type="number" min="2" max="400" step="1" data-per="rsi" title="Periyot" aria-label="RSI periyodu"></div>
-                    <div class="ind-row"><label><input type="checkbox" data-ind="atr" checked> ATR</label><input class="per" type="number" min="2" max="400" step="1" data-per="atr" title="Periyot" aria-label="ATR periyodu"></div>
+                    <div class="ind-row"><label><input type="checkbox" data-ind="atr"> ATR</label><input class="per" type="number" min="2" max="400" step="1" data-per="atr" title="Periyot" aria-label="ATR periyodu"></div>
                     <label><input type="checkbox" data-ind="vol"> Hacim</label>
-                    <label><input type="checkbox" data-ind="rsi" checked> RSI (14)</label>
-                    <label><input type="checkbox" data-ind="atr"> ATR (14)</label>
                     <label><input type="checkbox" data-ind="pos" checked> İşlem seviyeleri</label>
                     <label><input type="checkbox" data-ind="grid" checked> Izgara</label>
                     <label><input type="checkbox" data-ind="ask"> Ask çizgisi</label>
@@ -1580,7 +1616,11 @@
           $("apLot").value = ap.lot_size; $("apMaxLot").value = ap.max_lot;
           $("apMaxPos").value = ap.max_open_positions; $("apDailyLoss").value = ap.daily_loss_limit;
           $("apMinConf").value = ap.min_confidence; $("apInterval").value = ap.interval_minutes;
-          $("apStrategyMode").value = ap.strategy_mode || "ai";
+          if (!silent) {
+            $("apStrategyMode").value = (typeof activeScreen !== "undefined" && activeScreen === "stoploss")
+              ? "ai"
+              : (typeof activeScreen !== "undefined" && activeScreen === "mrtalg" ? "mrtalg_ema" : (ap.strategy_mode || "ai"));
+          }
           $("apMrtPeriod").value = ap.mrtalg_period || 80;
           $("apMrtEma").value = ap.mrtalg_ema_period || 10;
           $("apMrtSl").value = ap.mrtalg_sl_price ?? 20;
@@ -1746,9 +1786,11 @@
       $("scanBtn").disabled = true; $("scanBtn").textContent = "Taranıyor...";
       try {
         const tf = $("scanTf").value;
-        const res = await api(`/api/opportunities/scan?entry_tf=${tf}&trend_tf=${TREND_OF[tf]}`, { method: "POST" });
+        const strat = (typeof activeScreen !== "undefined" && activeScreen === "stoploss") ? "ai" : "mrtalg_ema";
+        const res = await api(`/api/opportunities/scan?entry_tf=${tf}&trend_tf=${TREND_OF[tf]}&strategy=${strat}`, { method: "POST" });
         renderOpportunities(res.opportunities, res.scanned_at, res.market_brief);
-        showOk(`${res.opportunities.length} sembol ${res.entry_tf}/${res.trend_tf} mumlarıyla tarandı.`);
+        const sLbl = strat === "mrtalg_ema" ? "MRTALG Screen" : "Stop Loss Screen";
+        showOk(`${sLbl}: ${res.opportunities.length} sembol ${res.entry_tf}/${res.trend_tf} mumlarıyla tarandı.`);
       } catch (e) { showErr(e.message); }
       finally { $("scanBtn").disabled = false; $("scanBtn").textContent = "Fırsatları şimdi tara"; }
     };
@@ -2546,19 +2588,86 @@
     document.addEventListener("click", () => { $("chMenu").hidden = true; });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("chMenu").hidden = true; });
     window.addEventListener("scroll", () => { $("chMenu").hidden = true; }, true);
+    /* ---- İki ayrı çalışma ekranı: Stop Loss Screen (eski) | MRTALG Screen (yeni) ---- */
+    const SCREEN_DEFAULTS = {
+      stoploss: {
+        inds: { hma: false, mrtalg: false, ema20: true, ema50: true, ema200: false, rsi: true, atr: false, vol: false, pos: true, grid: true, ask: false },
+        per: { hma: 21, mrtalg: 80, ema20: 20, ema50: 50, ema200: 200, rsi: 14, atr: 14 },
+        strategy: "ai",
+      },
+      mrtalg: {
+        inds: { hma: true, mrtalg: true, ema20: true, ema50: false, ema200: false, rsi: false, atr: false, vol: false, pos: true, grid: true, ask: false },
+        per: { hma: 70, mrtalg: 80, ema20: 10, ema50: 50, ema200: 200, rsi: 14, atr: 14 },
+        strategy: "mrtalg_ema",
+      },
+    };
+    let screenProfiles = {};
+    try { screenProfiles = JSON.parse(localStorage.getItem("mevo_screen_profiles") || "{}"); } catch (e) {}
+    let activeScreen = localStorage.getItem("mevo_active_screen") || "mrtalg";
+    if (!SCREEN_DEFAULTS[activeScreen]) activeScreen = "mrtalg";
+
+    function saveCurrentScreenProfile() {
+      screenProfiles[activeScreen] = { inds: { ...ch.inds }, per: { ...chPer } };
+      try {
+        localStorage.setItem("mevo_screen_profiles", JSON.stringify(screenProfiles));
+        localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds));
+        localStorage.setItem("mevo_chart_periods", JSON.stringify(chPer));
+      } catch (x) {}
+    }
+
+    function applyScreenState(key, reloadChart) {
+      activeScreen = SCREEN_DEFAULTS[key] ? key : "mrtalg";
+      const def = SCREEN_DEFAULTS[activeScreen];
+      const saved = screenProfiles[activeScreen];
+      ch.inds = { ...def.inds, ...(saved && saved.inds ? saved.inds : {}) };
+      chPer = { ...PER_DEFAULT, ...def.per, ...(saved && saved.per ? saved.per : {}) };
+      document.body.dataset.screen = activeScreen;
+      document.querySelectorAll(".screen-btn[data-screen]").forEach(btn => {
+        const on = btn.dataset.screen === activeScreen;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      document.querySelectorAll(".chart-tog [data-ind]").forEach(cb => {
+        const k = cb.dataset.ind;
+        cb.checked = chOn(k, def.inds[k] !== undefined ? def.inds[k] : false);
+      });
+      document.querySelectorAll(".chart-tog [data-per]").forEach(inp => {
+        const k = inp.dataset.per;
+        if (k in chPer) inp.value = chPer[k];
+      });
+      if ($("apStrategyMode")) {
+        $("apStrategyMode").value = def.strategy;
+        syncMrtApBox();
+      }
+      try {
+        localStorage.setItem("mevo_active_screen", activeScreen);
+        localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds));
+        localStorage.setItem("mevo_chart_periods", JSON.stringify(chPer));
+      } catch (x) {}
+      if (reloadChart && ch.symbol) chLoad(true);
+      else if (ch.data) chApply(ch.data, true);
+    }
+
+    window.switchScreen = (key) => {
+      if (key === activeScreen) return;
+      saveCurrentScreenProfile();
+      applyScreenState(key, true);
+    };
+
     document.querySelectorAll(".chart-tog [data-ind]").forEach(cb => {
       const k = cb.dataset.ind; if (k in ch.inds) cb.checked = !!ch.inds[k];
-      cb.onchange = () => { ch.inds[k] = cb.checked; try { localStorage.setItem("mevo_chart_inds", JSON.stringify(ch.inds)); } catch (x) {} if (ch.data) chApply(ch.data, true); };
+      cb.onchange = () => { ch.inds[k] = cb.checked; saveCurrentScreenProfile(); if (ch.data) chApply(ch.data, true); };
     });
     document.querySelectorAll(".chart-tog [data-per]").forEach(inp => {
       const k = inp.dataset.per; inp.value = chPer[k];
       inp.onchange = () => {
         const v = Math.max(2, Math.min(400, parseInt(inp.value, 10) || PER_DEFAULT[k]));
         inp.value = v; chPer[k] = v;
-        try { localStorage.setItem("mevo_chart_periods", JSON.stringify(chPer)); } catch (x) {}
+        saveCurrentScreenProfile();
         chLoad(true);   // the series are computed on the MT5 side with the new period
       };
     });
+    applyScreenState(activeScreen, false);
     const saveHmaCfg = () => {
       chHma.method = ($("hmaMethod").value || "LWMA").toUpperCase();
       chHma.price = ($("hmaPrice").value || "TYPICAL").toUpperCase();
