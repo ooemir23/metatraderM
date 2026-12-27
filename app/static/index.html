@@ -208,6 +208,8 @@
     .screen-btn[data-screen="mrtalg"].active span { color: var(--text-2); }
     body[data-screen="stoploss"] .chart-main { border-top: 2px solid var(--amber); }
     body[data-screen="mrtalg"] .chart-main { border-top: 2px solid #87cefa; }
+    .stack:fullscreen .screen-switch { margin-bottom: 8px; padding: 4px; }
+    .stack:fullscreen .screen-btn { padding: 6px 12px; flex-direction: row; align-items: center; gap: 10px; }
     .kpis { display: flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
     .kpi { flex: 1 1 118px; min-width: 0; padding: 11px 16px; border-left: 1px solid var(--border); }
     .kpi:first-child { border-left: none; }
@@ -651,15 +653,17 @@
       </div>
 
       <!-- İki ayrı çalışma ekranı seçici: Stop Loss Screen (eski) | MRTALG Screen (yeni) -->
-      <div class="screen-switch" role="tablist" aria-label="Çalışma ekranı seçimi">
-        <button type="button" class="screen-btn" data-screen="stoploss" role="tab" aria-selected="false" onclick="switchScreen('stoploss')">
-          <strong><i class="dot" aria-hidden="true"></i>Stop Loss Screen</strong>
-          <span>EMA 20 / 50 · RSI · ATR · AI Risk Modu</span>
-        </button>
-        <button type="button" class="screen-btn active" data-screen="mrtalg" role="tab" aria-selected="true" onclick="switchScreen('mrtalg')">
-          <strong><i class="dot" aria-hidden="true"></i>MRTALG Screen</strong>
-          <span>MRTALG (80) · EMA (10) · HMA (MT4)</span>
-        </button>
+      <div id="screenSwitchSlot">
+        <div id="screenSwitch" class="screen-switch" role="tablist" aria-label="Çalışma ekranı seçimi">
+          <button type="button" class="screen-btn" data-screen="stoploss" role="tab" aria-selected="false" onclick="switchScreen('stoploss')">
+            <strong><i class="dot" aria-hidden="true"></i>Stop Loss Screen</strong>
+            <span>EMA 20 / 50 · RSI · ATR · AI Risk Modu</span>
+          </button>
+          <button type="button" class="screen-btn active" data-screen="mrtalg" role="tab" aria-selected="true" onclick="switchScreen('mrtalg')">
+            <strong><i class="dot" aria-hidden="true"></i>MRTALG Screen</strong>
+            <span>MRTALG (80) · EMA (10) · HMA (MT4)</span>
+          </button>
+        </div>
       </div>
 
       <header class="page-head">
@@ -2562,8 +2566,14 @@
       $("chBox").style.height = h ? `${h}px` : "";
     }
     document.addEventListener("fullscreenchange", () => {
-      const host = document.fullscreenElement && document.fullscreenElement.id === "tradeStack" ? document.fullscreenElement : document.body;
+      const inFs = !!(document.fullscreenElement && document.fullscreenElement.id === "tradeStack");
+      const host = inFs ? document.fullscreenElement : document.body;
       ["confirmModal", "toastWrap"].forEach(id => host.appendChild($(id)));
+      const sw = $("screenSwitch"), slot = $("screenSwitchSlot");
+      if (sw && slot) {
+        if (inFs) host.prepend(sw);
+        else slot.appendChild(sw);
+      }
       applyChartHeight();
     });
     applyChartHeight();
