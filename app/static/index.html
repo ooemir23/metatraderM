@@ -2259,6 +2259,7 @@
 
     function chFmtTime(t) { return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " "); }
     function chLegend(param) {
+      if (param !== null) ch.hover = !!(param && param.time);
       const c = ch.s.candle; if (!c || !ch.data) return;
       $("chMsg").textContent = "";
       const lastC = ch.data.candles[ch.data.candles.length - 1];
@@ -2523,7 +2524,7 @@
       } catch (e) { $("chMsg").textContent = e.message; }
     }
 
-    /* fast tick poll (~300 ms): last two candles + live quote; full indicator reload on new bar or every 30 s */
+    /* fast tick poll (~250 ms): live quote + forming candle update; full indicator reload on new bar or every 15 s */
     async function chTick() {
       if (!ch.on || ch.busy || document.hidden || !ch.s.candle) return;
       ch.busy = true;
@@ -2531,13 +2532,21 @@
         const sym = ch.symbol, tf = ch.tf;
         const t = await api(`/api/chart/tail?symbol=${encodeURIComponent(sym)}&tf=${tf}`);
         if (sym !== ch.symbol || tf !== ch.tf) return;
-        const newest = t.candles[t.candles.length - 1][0];
-        if (newest > ch.last || Date.now() - ch.full > 30000) { await chLoad(true); return; }
-        t.candles.forEach(c => {
-          ch.s.candle.update({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] });
-          const row = ch.data.candles.findIndex(x => x[0] === c[0]); if (row >= 0) ch.data.candles[row] = c;
-        });
         if (t.quote) chBid(t.quote);
+        const candles = t.candles || [];
+        const newest = candles.length ? candles[candles.length - 1][0] : 0;
+        if (newest > ch.last || Date.now() - ch.full > 15000) { await chLoad(true); return; }
+        candles.forEach(c => {
+          const row = ch.data.candles.findIndex(x => x[0] === c[0]);
+          if (row >= 0) ch.data.candles[row] = c;
+          else if (c[0] > ch.last) ch.data.candles.push(c);
+          // Lightweight Charts throws if update() is called with time < last bar time, so only update the forming/newest bar.
+          if (c[0] >= ch.last) {
+            ch.s.candle.update({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] });
+            ch.last = c[0];
+          }
+        });
+        if (!ch.hover) chLegend(null);
       } catch (e) { /* shown by the next full load */ }
       finally { ch.busy = false; }
     }
@@ -2741,7 +2750,7 @@
     $("mrtPrice").value = chMrt.price;
     $("mrtMethod").onchange = saveMrtCfg;
     $("mrtPrice").onchange = saveMrtCfg;
-    setInterval(chTick, 300);
+    setInterval(chTick, 250);
     setInterval(() => { if (!document.hidden) loadHours(); }, 30000);
     window.onChartView($("view-trade").classList.contains("active"));   // the first switchView ran before this existed
 

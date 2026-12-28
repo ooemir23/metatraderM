@@ -1036,7 +1036,7 @@ class MT5Connector:
     def fetch_chart_tail(self, symbol: str, tf: str = "H1") -> Dict[str, Any]:
         return self._run_remote(
             f"fetch_chart_tail({str(symbol)!r}, {str(tf)!r}, {self.login_id}, {self.password!r}, {self.server!r})",
-            channel="fast",
+            channel="tail",
         )
 
     def fetch_market_hours(self, symbols: List[str], session_symbols: List[str] | None = None) -> Dict[str, Any]:
